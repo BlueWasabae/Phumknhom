@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '@shared/types';
-import { ChevronDown, ChevronUp, Send } from 'lucide-react';
+import { ChevronDown, MessageCircle, Send } from 'lucide-react';
 import { EventBus } from '../game/EventBus';
 import { roomClient } from '../game/network/RoomClient';
 
@@ -9,25 +9,78 @@ interface ChatOverlayProps {
   playerName: string;
   kromTag?: string | null;
   isVip?: boolean;
+  touchUiEnabled?: boolean;
   messages: ChatMessage[];
   draftPrefill?: { text: string; nonce: number } | null;
   onAddMessage: (msg: ChatMessage) => void;
 }
 
+/**
+ * Update 3.8 — Smart Auto-Fading Angkor Glass Chat (Bottom-Left).
+ * Automatically fades to 25% opacity after 8s of inactivity, brightens instantly on hover/focus/Enter,
+ * and includes a 1-tap collapse toggle. Shifts cleanly above the Mobile Joystick when Touch UI is active.
+ */
 export const ChatOverlay: React.FC<ChatOverlayProps> = ({
   open,
   playerName,
   kromTag,
   isVip = false,
+  touchUiEnabled = false,
   messages,
   draftPrefill,
   onAddMessage,
 }) => {
   const [input, setInput] = useState('');
   const [channel, setChannel] = useState<'area' | 'krom'>('area');
-  const [historyExpanded, setHistoryExpanded] = useState(true);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640
+  );
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [idleFaded, setIdleFaded] = useState(false);
+  const idleTimerRef = useRef<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (touchUiEnabled && typeof window !== 'undefined' && window.innerWidth < 640) {
+      setCollapsed(true);
+    }
+  }, [touchUiEnabled]);
+
+  const bumpActivity = () => {
+    setIdleFaded(false);
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+    }
+    idleTimerRef.current = window.setTimeout(() => {
+      setIdleFaded(true);
+    }, 8000);
+  };
+
+  useEffect(() => {
+    bumpActivity();
+    return () => {
+      if (idleTimerRef.current !== null) window.clearTimeout(idleTimerRef.current);
+    };
+  }, [messages.length, channel, open]);
+
+  // Global Enter shortcut to brighten & focus chat when no modal is open
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter') return;
+      if (document.querySelector('dialog[open]')) return;
+      const tag = (document.activeElement as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      e.preventDefault();
+      setCollapsed(false);
+      bumpActivity();
+      window.setTimeout(() => inputRef.current?.focus(), 20);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   const visibleMessages =
     channel === 'krom'
@@ -36,12 +89,14 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [visibleMessages.length, historyExpanded, channel]);
+  }, [visibleMessages.length, collapsed, channel]);
 
   useEffect(() => {
     if (open && draftPrefill) {
       setChannel('area');
+      setCollapsed(false);
       setInput(draftPrefill.text);
+      bumpActivity();
       window.setTimeout(() => inputRef.current?.focus(), 30);
     }
   }, [open, draftPrefill]);
@@ -50,15 +105,19 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    bumpActivity();
     const clean = input.trim().slice(0, 140);
-    if (!clean) return;
+    if (!clean) {
+      inputRef.current?.blur();
+      return;
+    }
 
     if (channel === 'krom') {
       if (!kromTag) {
         onAddMessage({
           id: `krom-sys-${Date.now()}`,
           sender: 'Krom Hall',
-          text: 'Join or create a Krom (MENU → Krom Guild) to chat with guildmates!',
+          text: 'Join or create a Krom (MENU → Social) to chat with guildmates!',
           timestamp: Date.now(),
           channel: 'krom',
         });
@@ -75,13 +134,11 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
         kromTag,
         isVip,
       });
-      // Also pop up above the player's head in-world!
       EventBus.emit('player:chat', { text: `[${kromTag}] ${clean.slice(0, 108)}` });
       setInput('');
       return;
     }
 
-    // Support private direct messages: /w <username> <message>
     const whisperMatch = /^\/w\s+(\S+)\s+(.+)$/i.exec(clean);
     if (whisperMatch) {
       const targetName = whisperMatch[1];
@@ -113,29 +170,80 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
     setInput('');
   };
 
+  const isDimmed = idleFaded && !hovered && !focused;
+  const bottomPos = touchUiEnabled
+    ? 'calc(max(0.85rem, env(safe-area-inset-bottom, 0.85rem)) + 124px)'
+    : 'max(0.75rem, env(safe-area-inset-bottom, 0.75rem))';
+
+  if (collapsed) {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          setCollapsed(false);
+          bumpActivity();
+        }}
+        style={{
+          bottom: bottomPos,
+          left: 'max(0.75rem, env(safe-area-inset-left, 0.75rem))',
+        }}
+        className={`fixed z-30 angkor-glass-btn px-3 py-1.5 rounded-full flex items-center gap-1.5 text-xs font-display font-bold cursor-pointer transition-opacity duration-300 ${
+          isDimmed ? 'opacity-40 hover:opacity-100' : 'opacity-100'
+        }`}
+      >
+        <MessageCircle className="w-3.5 h-3.5 text-[#f7dc84]" />
+        <span>Chat</span>
+        {visibleMessages.length > 0 && (
+          <span className="px-1.5 py-0.2 rounded-full bg-[#d4af37]/25 border border-[#d4af37]/45 text-[#f7dc84] font-mono text-[9px] angkor-tabular">
+            {visibleMessages.length}
+          </span>
+        )}
+      </button>
+    );
+  }
+
   return (
-    <div className="fixed left-3 bottom-3 sm:bottom-4 z-30 w-[min(88vw,350px)] angkor-drawer rounded-2xl overflow-hidden flex flex-col">
-      <div className="h-0.5 w-full bg-gradient-to-r from-amber-600 via-yellow-300 to-amber-600" />
-      <div className="px-2.5 py-1.5 bg-slate-950/75 border-b border-amber-400/20 flex items-center justify-between gap-2 text-[11px] font-display font-bold">
+    <div
+      onMouseEnter={() => {
+        setHovered(true);
+        bumpActivity();
+      }}
+      onMouseLeave={() => setHovered(false)}
+      style={{
+        bottom: bottomPos,
+        left: 'max(0.75rem, env(safe-area-inset-left, 0.75rem))',
+      }}
+      className={`fixed z-40 w-[min(86vw,320px)] angkor-glass rounded-2xl overflow-hidden flex flex-col transition-opacity duration-500 ${
+        isDimmed ? 'opacity-25' : 'opacity-100'
+      }`}
+    >
+      <div className="h-[1.5px] w-full bg-gradient-to-r from-transparent via-[#d4af37] to-transparent" />
+      <div className="px-2.5 py-1.5 bg-[#16110e]/85 border-b border-[#d4af37]/25 flex items-center justify-between gap-2 text-[11px] font-display font-bold">
         <div className="flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setChannel('area')}
-            className={`px-2 py-0.5 rounded-lg text-[10px] border transition cursor-pointer ${
+            onClick={() => {
+              setChannel('area');
+              bumpActivity();
+            }}
+            className={`px-2 py-0.5 rounded-lg text-[10px] border transition cursor-pointer active:scale-95 ${
               channel === 'area'
-                ? 'bg-amber-400 text-slate-950 border-yellow-200'
-                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:text-amber-200'
+                ? 'bg-[#d4af37] text-[#16110e] border-[#f7dc84]'
+                : 'bg-[#221914] text-amber-100/75 border-[#d4af37]/25 hover:text-[#f7dc84]'
             }`}
           >
-            Area Chat
+            Area
           </button>
           <button
             type="button"
-            onClick={() => setChannel('krom')}
-            className={`px-2 py-0.5 rounded-lg text-[10px] border transition cursor-pointer ${
+            onClick={() => {
+              setChannel('krom');
+              bumpActivity();
+            }}
+            className={`px-2 py-0.5 rounded-lg text-[10px] border transition cursor-pointer active:scale-95 ${
               channel === 'krom'
-                ? 'bg-amber-400 text-slate-950 border-yellow-200'
-                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:text-amber-200'
+                ? 'bg-[#d4af37] text-[#16110e] border-[#f7dc84]'
+                : 'bg-[#221914] text-amber-100/75 border-[#d4af37]/25 hover:text-[#f7dc84]'
             }`}
           >
             🛡️ Krom {kromTag ? `[${kromTag}]` : ''}
@@ -143,74 +251,87 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
         </div>
         <button
           type="button"
-          onClick={() => setHistoryExpanded((v) => !v)}
-          className="text-amber-200 hover:text-yellow-300 cursor-pointer"
-          aria-label="Toggle chat history"
+          onClick={() => setCollapsed(true)}
+          className="px-1.5 py-0.5 rounded-lg bg-[#221914] hover:bg-[#33261d] text-[#f7dc84] cursor-pointer flex items-center gap-0.5 text-[10px] active:scale-95 transition"
+          aria-label="Collapse chat"
+          title="Collapse Chat (1-Tap)"
         >
-          {historyExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+          <ChevronDown className="w-3.5 h-3.5" />
         </button>
       </div>
 
-      {historyExpanded && (
-        <div className="max-h-32 overflow-y-auto px-3 py-2 space-y-1 text-xs bg-slate-950/55">
-          {visibleMessages.length === 0 ? (
-            <div className="text-[11px] text-slate-400 italic">
-              {channel === 'krom'
-                ? kromTag
-                  ? `Krom [${kromTag}] channel ready — say hi to your guildmates!`
-                  : 'Create or join a Krom in MENU → Social to unlock Krom Chat!'
-                : 'Say hello to villagers in your Plaza Area!'}
-            </div>
-          ) : (
-            visibleMessages.map((m) => {
-              const isWhisper = m.sender.startsWith('Whisper ') || m.channel === 'whisper';
-              const isKrom = m.channel === 'krom';
-              return (
-                <div
-                  key={m.id}
-                  className={`leading-snug ${isWhisper ? 'text-fuchsia-300 italic' : ''}`}
-                >
-                  {m.isVip && (
-                    <span className="inline-block mr-1 px-1 py-0.2 rounded bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 border border-amber-200 font-display font-bold text-[9px] align-middle">
-                      👑 [VIP]
-                    </span>
-                  )}
-                  <span
-                    className={`font-bold mr-1 ${
-                      isKrom ? 'text-amber-300' : isWhisper ? 'text-fuchsia-300' : 'text-emerald-300'
-                    }`}
-                  >
-                    {m.sender}:
+      <div className="max-h-28 overflow-y-auto px-2.5 py-1.5 space-y-1 text-xs bg-[#120d0a]/60">
+        {visibleMessages.length === 0 ? (
+          <div className="text-[11px] text-amber-100/50 italic">
+            {channel === 'krom'
+              ? kromTag
+                ? `Krom [${kromTag}] channel ready!`
+                : 'Join a Krom in MENU → Social for Krom Chat.'
+              : 'Press [Enter] to chat with villagers...'}
+          </div>
+        ) : (
+          visibleMessages.map((m) => {
+            const isWhisper = m.sender.startsWith('Whisper ') || m.channel === 'whisper';
+            const isKrom = m.channel === 'krom';
+            return (
+              <div
+                key={m.id}
+                className={`leading-snug ${isWhisper ? 'text-fuchsia-300 italic' : ''}`}
+              >
+                {m.isVip && (
+                  <span className="inline-block mr-1 px-1 py-0.2 rounded bg-gradient-to-r from-[#d4af37] to-[#f7dc84] text-[#16110e] font-display font-bold text-[9px] align-middle">
+                    👑
                   </span>
-                  <span className={isWhisper ? 'text-fuchsia-100' : 'text-slate-100'}>{m.text}</span>
-                </div>
-              );
-            })
-          )}
-          <div ref={endRef} />
-        </div>
-      )}
+                )}
+                <span
+                  className={`font-bold mr-1 ${
+                    isKrom ? 'text-[#f7dc84]' : isWhisper ? 'text-fuchsia-300' : 'text-emerald-300'
+                  }`}
+                >
+                  {m.sender}:
+                </span>
+                <span className={isWhisper ? 'text-fuchsia-100' : 'text-amber-50/95'}>{m.text}</span>
+              </div>
+            );
+          })
+        )}
+        <div ref={endRef} />
+      </div>
 
-      <form onSubmit={handleSubmit} className="p-2 bg-slate-950/80 border-t border-amber-400/20 flex gap-1.5">
+      <form
+        onSubmit={handleSubmit}
+        className="p-1.5 bg-[#16110e]/90 border-t border-[#d4af37]/25 flex gap-1.5"
+      >
         <input
           ref={inputRef}
           type="text"
           maxLength={140}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onFocus={() => {
+            setFocused(true);
+            bumpActivity();
+          }}
+          onBlur={() => {
+            setFocused(false);
+            bumpActivity();
+          }}
+          onChange={(e) => {
+            setInput(e.target.value);
+            bumpActivity();
+          }}
           placeholder={
             channel === 'krom'
               ? kromTag
-                ? `Message [${kromTag}] Krom...`
+                ? `Message [${kromTag}]...`
                 : 'Join a Krom to chat...'
-              : 'Chat or /w <name> <msg>...'
+              : 'Press Enter to chat or /w <name>...'
           }
-          className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+          className="flex-1 px-2.5 py-1 rounded-lg bg-[#0d0907]/90 border border-[#d4af37]/30 text-xs text-amber-50 placeholder:text-amber-100/35 focus:outline-none focus:border-[#f7dc84]"
         />
         <button
           type="submit"
           aria-label="Send chat message"
-          className="angkor-btn-gold px-2.5 py-1.5 rounded-lg cursor-pointer"
+          className="angkor-gold-cta px-2.5 py-1 rounded-lg cursor-pointer"
         >
           <Send className="w-3.5 h-3.5" />
         </button>

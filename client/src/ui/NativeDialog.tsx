@@ -96,29 +96,29 @@ export const NativeDialog: React.FC<NativeDialogProps> = ({
       }}
     >
       <div
-        className={`${maxWidthClass} max-h-[90dvh] rounded-2xl overflow-hidden flex flex-col border border-amber-400/50 bg-[#fbf8f1] shadow-[0_24px_64px_rgba(2,6,23,0.72),0_0_0_1px_rgba(15,23,42,0.7)]`}
+        className={`angkor-modal-shell ${maxWidthClass} max-h-[90dvh] rounded-2xl overflow-hidden flex flex-col border border-[#d4af37]/55 bg-[#fbf8f1] shadow-[0_24px_64px_rgba(12,8,6,0.78),0_0_0_1px_rgba(22,17,14,0.85)]`}
       >
         {/* Gilded Khmer Filigree Accent Strip */}
-        <div className="h-1 w-full bg-gradient-to-r from-amber-600 via-yellow-300 to-amber-600 shrink-0" />
+        <div className="h-[2.5px] w-full bg-gradient-to-r from-[#8b6914] via-[#f7dc84] to-[#8b6914] shrink-0" />
 
-        {/* Sleek Obsidian-Gold Header */}
-        <div className="px-4 py-3 phum-wood flex items-center justify-between gap-3 shrink-0">
+        {/* Sleek Angkor Glass & Gold Header */}
+        <div className="px-4 py-3 bg-gradient-to-r from-[#16110e] via-[#221914] to-[#16110e] border-b border-[#d4af37]/45 flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h2
               id={titleId}
-              className="font-display font-bold text-base tracking-tight text-amber-200 truncate flex items-center gap-2"
+              className="font-display font-bold text-base tracking-tight text-[#f7dc84] truncate flex items-center gap-2"
             >
               {title}
             </h2>
             {subtitle && (
-              <p className="text-[11px] text-slate-300/90 truncate mt-0.5">{subtitle}</p>
+              <p className="text-[11px] text-amber-100/75 truncate mt-0.5">{subtitle}</p>
             )}
           </div>
           <form method="dialog">
             <button
               type="submit"
               aria-label="Close dialog"
-              className="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-600 border border-slate-600/70 hover:border-rose-400 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
+              className="w-8 h-8 rounded-xl bg-[#2a2019] hover:bg-rose-600 border border-[#d4af37]/45 hover:border-rose-300 text-[#f7dc84] hover:text-white flex items-center justify-center transition duration-150 active:scale-95 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>

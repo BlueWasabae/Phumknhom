@@ -19,7 +19,11 @@ export type PaperDollPose =
   | 'walk3'
   | 'walk4'
   | 'jump'
+  | 'jump_rise'
+  | 'jump_fall'
   | 'attack'
+  | 'walk_attack'
+  | 'hurt'
   | 'parry';
 export type PaperDollFacing = 'down' | 'up' | 'left' | 'right';
 
@@ -187,9 +191,29 @@ function renderHumanChibiPixels(
   const flipSide = facing === 'left';
 
   const walkStep =
-    pose === 'walk1' ? 1 : pose === 'walk2' ? 0 : pose === 'walk3' ? -1 : pose === 'walk4' ? 0 : 0;
+    pose === 'walk1' || pose === 'walk_attack'
+      ? 1
+      : pose === 'walk2'
+        ? 0
+        : pose === 'walk3'
+          ? -1
+          : pose === 'jump_rise'
+            ? 1
+            : pose === 'jump_fall'
+              ? -1
+              : 0;
   const bodyBob =
-    pose === 'walk1' || pose === 'walk3' ? -1 : pose === 'jump' ? -2 : pose === 'attack' ? 0 : 0;
+    pose === 'walk1' || pose === 'walk3' || pose === 'walk_attack'
+      ? -1
+      : pose === 'jump_rise'
+        ? -3
+        : pose === 'jump'
+          ? -2
+          : pose === 'jump_fall'
+            ? 1
+            : pose === 'hurt'
+              ? 1
+              : 0;
 
   const skin = resolveSkinToneDef(loadout.skinTone || loadout.skinColor);
   const hairItem = loadout.hair ? ITEM_CATALOG[loadout.hair] : undefined;
@@ -1029,7 +1053,16 @@ export class PaperDoll extends Phaser.GameObjects.Container {
 
   private ensureFrameTexture(pose: PaperDollPose, facing: PaperDollFacing): string {
     const normalizedPose: PaperDollPose =
-      pose === 'walk1' || pose === 'walk3' || pose === 'jump' || pose === 'attack' ? pose : 'idle';
+      pose === 'walk1' ||
+      pose === 'walk3' ||
+      pose === 'jump' ||
+      pose === 'jump_rise' ||
+      pose === 'jump_fall' ||
+      pose === 'attack' ||
+      pose === 'walk_attack' ||
+      pose === 'hurt'
+        ? pose
+        : 'idle';
     const sig = buildLoadoutSignature(this.loadout);
     // Short deterministic hash so texture keys stay compact and cached globally across frames
     let h = 2166136261;
@@ -1209,27 +1242,41 @@ export class PaperDoll extends Phaser.GameObjects.Container {
     let vertBob = idleBob + walkBob;
     let emoteRot = isWalking
       ? (facing === 'left' ? -0.06 : facing === 'right' ? 0.06 : walkSin * 0.055)
-      : pose === 'attack'
-        ? (facing === 'left' ? -0.14 : 0.14)
-        : pose === 'parry'
-          ? (facing === 'left' ? 0.08 : -0.08)
-          : 0;
+      : pose === 'attack' || pose === 'walk_attack'
+        ? (facing === 'left' ? -0.15 : 0.15)
+        : pose === 'hurt'
+          ? (facing === 'left' ? 0.2 : -0.2)
+          : pose === 'jump_rise'
+            ? (facing === 'left' ? -0.08 : 0.08)
+            : pose === 'jump_fall'
+              ? (facing === 'left' ? 0.07 : -0.07)
+              : pose === 'parry'
+                ? (facing === 'left' ? 0.08 : -0.08)
+                : 0;
     let emoteScaleX =
-      pose === 'attack'
+      pose === 'attack' || pose === 'walk_attack'
         ? 1.48
-        : pose === 'jump'
-          ? 1.28
-          : isWalking
-            ? 1.38 + Math.abs(walkSin) * 0.055
-            : 1.38 - breathWave * 0.022;
+        : pose === 'hurt'
+          ? 1.46
+          : pose === 'jump_rise'
+            ? 1.24
+            : pose === 'jump' || pose === 'jump_fall'
+              ? 1.3
+              : isWalking
+                ? 1.38 + Math.abs(walkSin) * 0.055
+                : 1.38 - breathWave * 0.022;
     let emoteScaleY =
-      pose === 'attack'
+      pose === 'attack' || pose === 'walk_attack'
         ? 1.32
-        : pose === 'jump'
-          ? 1.49
-          : isWalking
-            ? 1.38 - Math.abs(walkSin) * 0.045
-            : 1.38 + breathWave * 0.036;
+        : pose === 'hurt'
+          ? 1.28
+          : pose === 'jump_rise'
+            ? 1.54
+            : pose === 'jump' || pose === 'jump_fall'
+              ? 1.47
+              : isWalking
+                ? 1.38 - Math.abs(walkSin) * 0.045
+                : 1.38 + breathWave * 0.036;
 
     // Update 3.1 — Live Khmer Emote & Dance Wheel animations + VFX overlays
     if (this.activeEmote && !isWalking) {
@@ -1557,6 +1604,23 @@ export class PaperDoll extends Phaser.GameObjects.Container {
   public flashWhite(durationMs = 110): void {
     this.bodySprite.setTintFill(0xffffff);
     this.weaponSprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(durationMs, () => {
+      if (!this.scene) return;
+      this.setStealthTint(this.isStealth);
+    });
+  }
+
+  /**
+   * CraftPix-inspired 2-frame White -> Solid Crimson Hurt Hit-Flash!
+   */
+  public flashHurtCrimson(durationMs = 170): void {
+    this.bodySprite.setTintFill(0xffffff);
+    this.weaponSprite.setTintFill(0xffffff);
+    this.scene.time.delayedCall(Math.round(durationMs * 0.38), () => {
+      if (!this.scene) return;
+      this.bodySprite.setTintFill(0xf43f5e);
+      this.weaponSprite.setTintFill(0xf43f5e);
+    });
     this.scene.time.delayedCall(durationMs, () => {
       if (!this.scene) return;
       this.setStealthTint(this.isStealth);

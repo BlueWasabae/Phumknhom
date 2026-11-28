@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { PlayerState, StarterGuideStepId, ZoneType } from '@shared/types';
 import { CheckCircle2, ChevronDown, ChevronUp, Circle, Compass, Crown, X } from 'lucide-react';
 import { soundManager } from '../game/systems/SoundManager';
@@ -67,7 +67,17 @@ export const WelcomeGuideWidget: React.FC<WelcomeGuideWidgetProps> = ({
   onDismiss,
   onQuickAction,
 }) => {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 640
+  );
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 640) setCollapsed(true);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   const guide = player.starterGuide;
   if (guide?.dismissed) return null;
@@ -89,7 +99,7 @@ export const WelcomeGuideWidget: React.FC<WelcomeGuideWidgetProps> = ({
 
   return (
     <div
-      className="pointer-events-auto fixed left-2 sm:left-3 top-[104px] sm:top-[92px] z-10 w-[min(86vw,278px)] phum-panel rounded-2xl overflow-hidden shadow-xl transition-all"
+      className="pointer-events-auto fixed left-2 sm:left-3 top-[162px] sm:top-[110px] z-30 w-[min(68vw,272px)] sm:w-[min(86vw,278px)] phum-panel rounded-2xl overflow-hidden shadow-xl transition-all"
       aria-label="Village Starter Guide"
     >
       {/* Header */}

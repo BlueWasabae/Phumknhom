@@ -10,6 +10,12 @@ interface MobileControlsProps {
   equippedWeaponId?: string | null;
 }
 
+/**
+ * Update 3.8 — Ergonomic Angkor Glass & Gold Mobile Thumb Arc.
+ * Floating Joystick on bottom-left; curved radial thumb arc on bottom-right
+ * placing ATTACK, DASH, GRAPPLE (Q), SKILL (R), JUMP, and INTERACT (E) within natural thumb reach
+ * with full env(safe-area-inset-*) padding.
+ */
 export const MobileControls: React.FC<MobileControlsProps> = ({
   visible,
   zone,
@@ -23,6 +29,9 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
   if (!visible) return null;
 
+  const isCombatZone =
+    zone === 'dungeon' || zone === 'cavern' || zone === 'tower' || zone === 'arena' || zone === 'world_boss';
+
   const handleMove = (clientX: number, clientY: number) => {
     const pad = padRef.current;
     if (!pad) return;
@@ -32,7 +41,7 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
     const maxR = rect.width / 2 - 16;
 
     let dx = clientX - cx;
-    let dy = zone === 'dungeon' || zone === 'cavern' || zone === 'tower' ? 0 : clientY - cy;
+    let dy = isCombatZone ? 0 : clientY - cy;
     const dist = Math.hypot(dx, dy);
     if (dist > maxR) {
       dx = (dx / dist) * maxR;
@@ -51,13 +60,14 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-3 z-20 px-4 flex items-end justify-between box-border max-w-full"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-25 flex items-end justify-between box-border max-w-full"
       style={{
-        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        paddingBottom: 'max(0.85rem, env(safe-area-inset-bottom, 0.85rem))',
         paddingLeft: 'max(1rem, env(safe-area-inset-left, 1rem))',
         paddingRight: 'max(1rem, env(safe-area-inset-right, 1rem))',
       }}
     >
+      {/* BOTTOM-LEFT: Floating Angkor Glass Joystick */}
       <div
         ref={padRef}
         onPointerDown={(e) => {
@@ -72,144 +82,141 @@ export const MobileControls: React.FC<MobileControlsProps> = ({
         }}
         onPointerUp={resetStick}
         onPointerCancel={resetStick}
-        className="pointer-events-auto w-28 h-28 rounded-full bg-amber-950/55 border-[3px] border-amber-200/80 backdrop-blur-sm relative flex items-center justify-center touch-none shadow-xl"
+        className="pointer-events-auto w-28 h-28 rounded-full bg-[#16110e]/70 border-2 border-[#d4af37]/65 backdrop-blur-md relative flex items-center justify-center touch-none shadow-[0_10px_28px_rgba(0,0,0,0.55)]"
       >
+        <div className="pointer-events-none absolute inset-3 rounded-full border border-[#d4af37]/25" />
         <div
-          className="w-11 h-11 rounded-full phum-btn"
+          className="w-11 h-11 rounded-full angkor-gold-cta shadow-lg"
           style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
         />
       </div>
 
-      <div className="pointer-events-auto flex items-end gap-2">
-        {zone === 'dungeon' || zone === 'cavern' || zone === 'tower' || zone === 'arena' ? (
-          <div className="flex flex-col items-end gap-2">
-            {zone === 'dungeon' && bossHud?.difficulty === 'mythic' && (bossHud.focusPct >= 100 || bossHud.furyPct >= 100) && (
-              <div className="flex items-center gap-2">
-                {bossHud.focusPct >= 100 && !bossHud.focusActive && (
-                  <button
-                    type="button"
-                    onPointerDown={() => EventBus.emit('input:focus')}
-                    className="px-3.5 py-2 rounded-full bg-cyan-400 border-[3px] border-cyan-950 text-slate-950 font-display font-bold text-xs shadow-xl animate-pulse active:scale-95"
-                  >
-                    ⚡ FOCUS
-                  </button>
-                )}
-                {bossHud.furyPct >= 100 && !bossHud.furyActive && (
-                  <button
-                    type="button"
-                    onPointerDown={() => EventBus.emit('input:fury')}
-                    className="px-3.5 py-2 rounded-full bg-rose-600 border-[3px] border-amber-300 text-white font-display font-bold text-xs shadow-xl animate-pulse active:scale-95"
-                  >
-                    🔥 FURY
-                  </button>
-                )}
-              </div>
-            )}
-            {nearPortal && (
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:exitDungeon')}
-                className="px-4 py-2 rounded-full bg-emerald-500 border-[3px] border-emerald-950 text-emerald-950 font-display font-bold text-xs shadow-xl animate-pulse active:scale-95"
-              >
-                EXIT VILLAGE
-              </button>
-            )}
-            <div className="flex items-end gap-2">
-              {zone === 'dungeon' &&
-                (equippedWeaponId === 'weapon_preah_khan' ||
-                  equippedWeaponId === 'weapon_golden_riel_shot') && (
-                  <button
-                    type="button"
-                    onPointerDown={() => EventBus.emit('input:secondary')}
-                    className="w-14 h-14 rounded-full bg-gradient-to-b from-amber-300 to-yellow-500 border-[3px] border-amber-950 text-amber-950 font-display font-bold text-[10px] leading-tight shadow-lg active:scale-95"
-                  >
-                    {equippedWeaponId === 'weapon_preah_khan' ? '🛡️\nPARRY' : '🪙\nCOIN'}
-                  </button>
-                )}
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:signatureSkill')}
-                className="w-16 h-16 rounded-full bg-gradient-to-b from-amber-400 via-orange-500 to-purple-700 border-[3px] border-yellow-200 text-white font-display font-bold text-[11px] leading-tight whitespace-pre-line shadow-[0_0_16px_rgba(250,204,21,0.75)] active:scale-95 flex items-center justify-center text-center"
-              >
-                {'✨\nSKILL [R]'}
-              </button>
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:grapple')}
-                className="w-14 h-14 rounded-full bg-gradient-to-b from-emerald-400 to-green-600 border-[3px] border-emerald-950 text-white font-display font-bold text-[10px] leading-tight whitespace-pre-line shadow-lg active:scale-95"
-              >
-                {'🌿\nHOOK [Q]'}
-              </button>
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:dash')}
-                className="w-14 h-14 rounded-full phum-btn font-display font-bold text-xs"
-              >
-                DASH
-              </button>
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:attack')}
-                className="w-16 h-16 rounded-full bg-gradient-to-b from-rose-400 to-red-600 border-[3px] border-amber-950 text-white font-display font-bold text-xs shadow-lg active:scale-95"
-              >
-                {zone === 'cavern' ? 'MINE' : 'ATTACK'}
-              </button>
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:jump')}
-                className="w-16 h-16 rounded-full bg-gradient-to-b from-sky-300 to-sky-500 border-[3px] border-amber-950 text-slate-950 font-display font-bold text-xs shadow-lg active:scale-95"
-              >
-                JUMP
-              </button>
-            </div>
-          </div>
-        ) : zone === 'farm' ? (
-          <div className="flex flex-col items-end gap-2">
-            {nearPortal && (
-              <button
-                type="button"
-                onPointerDown={() => EventBus.emit('input:exitFarm')}
-                className="px-4 py-2 rounded-full bg-emerald-500 border-[3px] border-emerald-950 text-emerald-950 font-display font-bold text-xs shadow-xl animate-pulse active:scale-95"
-              >
-                EXIT VILLAGE
-              </button>
-            )}
+      {/* BOTTOM-RIGHT: Ergonomic Curved Thumb Arc */}
+      <div className="pointer-events-auto relative w-[206px] h-[182px] shrink-0">
+        {/* Contextual Exit / Focus / Fury Floating Pills above the arc */}
+        <div className="absolute -top-9 right-0 flex items-center gap-1.5">
+          {zone === 'dungeon' && bossHud?.difficulty === 'mythic' && bossHud.focusPct >= 100 && !bossHud.focusActive && (
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:focus')}
+              className="px-3 py-1 rounded-full bg-cyan-400 border border-white text-slate-950 font-display font-bold text-[10px] shadow-lg animate-pulse active:scale-95"
+            >
+              ⚡ FOCUS
+            </button>
+          )}
+          {zone === 'dungeon' && bossHud?.difficulty === 'mythic' && bossHud.furyPct >= 100 && !bossHud.furyActive && (
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:fury')}
+              className="px-3 py-1 rounded-full bg-rose-600 border border-[#f7dc84] text-white font-display font-bold text-[10px] shadow-lg animate-pulse active:scale-95"
+            >
+              🔥 FURY
+            </button>
+          )}
+          {nearPortal && (zone === 'dungeon' || zone === 'cavern' || zone === 'farm') && (
+            <button
+              type="button"
+              onPointerDown={() =>
+                EventBus.emit(zone === 'farm' ? 'input:exitFarm' : 'input:exitDungeon')
+              }
+              className="px-3 py-1 rounded-full bg-emerald-500 border border-[#f7dc84] text-slate-950 font-display font-bold text-[10px] shadow-lg animate-pulse active:scale-95"
+            >
+              EXIT VILLAGE
+            </button>
+          )}
+        </div>
+
+        {isCombatZone ? (
+          <>
+            {/* Anchor Primary: Large ATTACK button (bottom-right thumb sweet spot) */}
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:attack')}
+              className="absolute right-0 bottom-0 w-[72px] h-[72px] rounded-full bg-gradient-to-b from-rose-500 via-red-600 to-rose-800 border-2 border-[#f7dc84] text-white font-display font-bold text-xs shadow-[0_8px_24px_rgba(220,38,38,0.55)] active:scale-95 transition"
+            >
+              {zone === 'cavern' ? '⛏️\nMINE' : '⚔️\nATK'}
+            </button>
+
+            {/* Arc Pos 1 (Upper-Right): JUMP */}
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:jump')}
+              className="absolute right-1 bottom-[82px] w-14 h-14 rounded-full bg-gradient-to-b from-sky-400 to-sky-700 border border-[#f7dc84]/80 text-white font-display font-bold text-[10px] leading-tight whitespace-pre-line shadow-lg active:scale-95 transition"
+            >
+              {'▲\nJUMP'}
+            </button>
+
+            {/* Arc Pos 2 (Top-Mid): SKILL [R] */}
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:signatureSkill')}
+              className="absolute right-[66px] bottom-[112px] w-14 h-14 rounded-full bg-gradient-to-b from-[#f7dc84] via-amber-500 to-amber-700 border-2 border-yellow-100 text-[#16110e] font-display font-black text-[10px] leading-tight whitespace-pre-line shadow-[0_0_18px_rgba(212,175,55,0.7)] active:scale-95 transition"
+            >
+              {'✨\nSKILL R'}
+            </button>
+
+            {/* Arc Pos 3 (Mid-Left): GRAPPLE [Q] */}
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:grapple')}
+              className="absolute right-[122px] bottom-[70px] w-[52px] h-[52px] rounded-full bg-gradient-to-b from-emerald-500 to-emerald-800 border border-emerald-200/80 text-white font-display font-bold text-[10px] leading-tight whitespace-pre-line shadow-lg active:scale-95 transition"
+            >
+              {'🌿\nHOOK Q'}
+            </button>
+
+            {/* Arc Pos 4 (Bottom-Left of Arc): DASH */}
+            <button
+              type="button"
+              onPointerDown={() => EventBus.emit('input:dash')}
+              className="absolute right-[84px] bottom-1 w-14 h-14 rounded-full bg-gradient-to-b from-cyan-500 to-slate-800 border border-cyan-300/80 text-white font-display font-bold text-[10px] leading-tight whitespace-pre-line shadow-lg active:scale-95 transition"
+            >
+              {'💨\nDASH'}
+            </button>
+
+            {/* Optional Mythic Secondary (Parry / Coin) */}
+            {zone === 'dungeon' &&
+              (equippedWeaponId === 'weapon_preah_khan' ||
+                equippedWeaponId === 'weapon_golden_riel_shot') && (
+                <button
+                  type="button"
+                  onPointerDown={() => EventBus.emit('input:secondary')}
+                  className="absolute right-[144px] bottom-2 w-12 h-12 rounded-full angkor-gold-cta font-display font-bold text-[9px] leading-tight whitespace-pre-line shadow-lg active:scale-95 transition"
+                >
+                  {equippedWeaponId === 'weapon_preah_khan' ? '🛡️\nPARRY' : '🪙\nCOIN'}
+                </button>
+              )}
+          </>
+        ) : (
+          <>
+            {/* Overworld / Farm Ergonomic Thumb Arc: INTERACT (E) anchor + MOUNT + EMOTE */}
             <button
               type="button"
               onPointerDown={() => EventBus.emit('input:interact')}
-              className="w-24 h-24 rounded-full phum-btn font-display font-bold text-xs leading-tight whitespace-pre-line"
+              className={`absolute right-0 bottom-0 w-[76px] h-[76px] rounded-full angkor-gold-cta font-display font-black text-[11px] leading-tight whitespace-pre-line shadow-xl active:scale-95 transition ${
+                nearPortal ? 'ring-4 ring-[#f7dc84]/80 animate-pulse' : ''
+              }`}
             >
-              {'FARM /\nINTERACT'}
+              {zone === 'farm' ? '🌾\nFARM [E]' : nearPortal ? '🌀\nJOIN [E]' : '✦\nACT [E]'}
             </button>
-          </div>
-        ) : (
-          <div className="flex items-end gap-2">
-            <button
-              type="button"
-              onPointerDown={() => EventBus.emit('ui:openModal', { modal: 'emoteWheel' })}
-              className="w-14 h-14 rounded-full bg-gradient-to-b from-amber-300 to-orange-500 border-[3px] border-amber-950 text-amber-950 font-display font-bold text-[10px] leading-tight shadow-lg active:scale-95"
-            >
-              {'🪷\nEMOTE'}
-            </button>
+
             {zone === 'overworld' && (
               <button
                 type="button"
                 onPointerDown={() => EventBus.emit('input:toggleMount')}
-                className="w-16 h-16 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 border-[3px] border-emerald-950 text-white font-display font-bold text-[11px] leading-tight shadow-lg active:scale-95"
+                className="absolute right-[84px] bottom-2 w-14 h-14 rounded-full bg-gradient-to-b from-emerald-500 to-teal-800 border border-[#f7dc84]/70 text-white font-display font-bold text-[10px] leading-tight whitespace-pre-line shadow-lg active:scale-95 transition"
               >
-                {'🚲\nMOUNT'}
+                {'🐎\nMOUNT'}
               </button>
             )}
+
             <button
               type="button"
-              onPointerDown={() => EventBus.emit('input:interact')}
-              className={`w-24 h-24 rounded-full phum-btn font-display font-bold text-xs leading-tight whitespace-pre-line ${
-                nearPortal ? 'ring-4 ring-yellow-300 animate-pulse' : ''
-              }`}
+              onPointerDown={() => EventBus.emit('ui:openModal', { modal: 'emoteWheel' })}
+              className="absolute right-2 bottom-[86px] w-14 h-14 rounded-full angkor-glass-btn font-display font-bold text-[10px] leading-tight whitespace-pre-line shadow-lg active:scale-95 transition"
             >
-              {nearPortal ? 'JOIN\nPORTAL' : 'JOIN /\nINTERACT'}
+              {'🪷\nEMOTE'}
             </button>
-          </div>
+          </>
         )}
       </div>
     </div>

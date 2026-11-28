@@ -471,19 +471,33 @@ export class Player {
     this.paperDoll.setActiveEmote(null);
   }
 
-  public playStateAnimation(mode: 'idle' | 'walk' | 'jump' | 'attack' | 'parry'): void {
+  public playStateAnimation(
+    mode: 'idle' | 'walk' | 'jump' | 'jump_rise' | 'jump_fall' | 'attack' | 'walk_attack' | 'hurt' | 'parry'
+  ): void {
     if (mode === 'walk') {
       const frameIdx = Math.floor(this.scene.time.now / 115) % WALK_FRAMES.length;
       this.currentPose = WALK_FRAMES[frameIdx];
-    } else if (mode === 'attack') {
-      this.currentPose = 'attack';
+    } else if (mode === 'attack' || mode === 'walk_attack') {
+      this.currentPose = Math.abs(this.body.velocity.x) > 35 ? 'walk_attack' : 'attack';
+    } else if (mode === 'hurt') {
+      this.currentPose = 'hurt';
     } else if (mode === 'parry') {
       this.currentPose = 'parry';
-    } else if (mode === 'jump') {
-      this.currentPose = 'jump';
+    } else if (mode === 'jump' || mode === 'jump_rise' || mode === 'jump_fall') {
+      this.currentPose =
+        this.body.velocity.y < -30 ? 'jump_rise' : this.body.velocity.y > 35 ? 'jump_fall' : 'jump';
     } else {
       this.currentPose = 'idle';
     }
+  }
+
+  /**
+   * CraftPix-inspired 2-frame solid crimson hurt recoil pose + squash punch!
+   */
+  public playHurtRecoil(): void {
+    this.currentPose = 'hurt';
+    this.triggerSquash(1.18, 0.84);
+    this.paperDoll.flashHurtCrimson(180);
   }
 
   public syncVisuals(time: number, onGround = true): void {

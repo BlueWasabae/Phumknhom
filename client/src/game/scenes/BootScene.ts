@@ -266,9 +266,20 @@ export class BootScene extends Phaser.Scene {
     ]) {
       this.load.image(lmKey, `/assets/khmer/landmarks/${lmKey}.png`);
     }
-    for (const propKey of ['map_prop_pottery_stump', 'map_prop_weaving_loom', 'map_prop_dairy_churn']) {
+    for (const propKey of [
+      'map_prop_pottery_stump',
+      'map_prop_weaving_loom',
+      'map_prop_dairy_churn',
+      'khmer_striped_stall_red',
+      'khmer_striped_stall_jade',
+      'khmer_laterite_corner_bevel',
+    ]) {
       this.load.image(propKey, `/assets/khmer/map_props/${propKey}.png`);
     }
+    this.load.spritesheet('khmer_sandstone_torch_pillar', '/assets/khmer/map_props/khmer_sandstone_torch_pillar.png', {
+      frameWidth: 48,
+      frameHeight: 72,
+    });
     this.load.image('boss_yeak_thmor', '/assets/khmer/bosses/boss_yeak_thmor.png');
     this.load.image('boss_sdech_kongkaeb_hq', '/assets/khmer/bosses/boss_sdech_kongkaeb.png');
     this.load.image('boss_arp_prey_chrov_hq', '/assets/khmer/bosses/boss_arp_prey_chrov.png');
@@ -1149,10 +1160,14 @@ export class BootScene extends Phaser.Scene {
       ['player_fx_hit_impact_anim', 'player_fx_hit_impact', 6, 28],
       ['player_fx_magic_cast_anim', 'player_fx_magic_cast', 7, 22],
       ['map_fx_campfire_animated_anim', 'map_fx_campfire_animated', 6, 9],
+      ['khmer_sandstone_torch_pillar_anim', 'khmer_sandstone_torch_pillar', 4, 8],
     ];
     for (const [animKey, texKey, count, fps] of vfxAnims) {
       const frames = Array.from({ length: count }, (_, i) => i);
-      const isLoop = animKey === 'boss_fx_lightning_axe_spin_anim' || animKey === 'map_fx_campfire_animated_anim';
+      const isLoop =
+        animKey === 'boss_fx_lightning_axe_spin_anim' ||
+        animKey === 'map_fx_campfire_animated_anim' ||
+        animKey === 'khmer_sandstone_torch_pillar_anim';
       this.safeCreateAnim(animKey, texKey, frames, fps, isLoop ? -1 : 0);
     }
   }

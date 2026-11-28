@@ -60,6 +60,28 @@ export interface SignatureSkillHudPayload {
   readyAt: number; // Date.now() epoch ms when ready
 }
 
+export interface MobilityCooldownPayload {
+  grappleReadyAt?: number;
+  grappleCooldownMs?: number;
+  dashReadyAt?: number;
+  dashCooldownMs?: number;
+}
+
+export interface MinimapBlip {
+  x: number; // normalized 0..1
+  y: number; // normalized 0..1
+  kind: 'npc' | 'portal' | 'boss' | 'campfire';
+  label?: string;
+}
+
+export interface MinimapTelemetryPayload {
+  mapId: string;
+  px: number; // normalized 0..1
+  py: number; // normalized 0..1
+  facing: 'up' | 'down' | 'left' | 'right';
+  blips: MinimapBlip[];
+}
+
 export interface FishingBitePayload {
   fishId: string;
   label: string;
@@ -620,6 +642,8 @@ export interface EventMap {
   };
   'ui:toast': { text: string };
   'bossMission:clueFound': { missionId: string; bossId: BossId; label: string; targetCount: number };
+  'minimap:telemetry': MinimapTelemetryPayload;
+  'combat:mobilityCooldowns': MobilityCooldownPayload;
 }
 
 type Listener<T> = (payload: T) => void;

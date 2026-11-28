@@ -566,17 +566,34 @@ export class DungeonBossScene extends Phaser.Scene {
     });
 
     for (const tx of [360, 740, 1140, 1580]) {
-      this.add.image(tx, FLOOR_Y - 68, 'lf_pillar').setScale(1.6).setTint(0x64748b).setDepth(6);
-      this.add.image(tx, FLOOR_Y - 125, 'lf_torch').setScale(2.2).setDepth(8);
+      if (
+        this.textures.exists('khmer_sandstone_torch_pillar') &&
+        this.anims.exists('khmer_sandstone_torch_pillar_anim')
+      ) {
+        this.add
+          .sprite(tx, FLOOR_Y - 68, 'khmer_sandstone_torch_pillar', 0)
+          .setScale(1.85)
+          .setDepth(8)
+          .play('khmer_sandstone_torch_pillar_anim');
+      } else {
+        this.add.image(tx, FLOOR_Y - 68, 'lf_pillar').setScale(1.6).setTint(0x64748b).setDepth(6);
+        this.add.image(tx, FLOOR_Y - 125, 'lf_torch').setScale(2.2).setDepth(8);
+      }
+      // Warm amber torchlight pool illuminating the cool slate Prasat stonework
+      const floorPool = this.add
+        .ellipse(tx, FLOOR_Y - 4, 150, 34, 0xf59e0b, 0.16)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(7);
       const glow = this.add
-        .image(tx, FLOOR_Y - 134, 'torch_glow')
-        .setScale(1.45)
+        .image(tx, FLOOR_Y - 120, 'torch_glow')
+        .setTint(0xf59e0b)
+        .setScale(1.65)
         .setBlendMode(Phaser.BlendModes.ADD)
         .setDepth(9);
       this.tweens.add({
-        targets: glow,
-        alpha: 0.58,
-        scale: 1.65,
+        targets: [glow, floorPool],
+        alpha: 0.42,
+        scale: 1.8,
         duration: 360 + Math.random() * 240,
         yoyo: true,
         repeat: -1,
@@ -1411,7 +1428,7 @@ export class DungeonBossScene extends Phaser.Scene {
     }
 
     this.player.state.hp = Math.max(0, this.player.state.hp - dmg);
-    this.player.paperDoll.flashWhite(150);
+    this.player.playHurtRecoil();
     this.cameras.main.shake(120, 0.006);
     soundManager.playSfx('hit');
 
@@ -1536,6 +1553,10 @@ export class DungeonBossScene extends Phaser.Scene {
     this.grappleTargetY = anchor.y;
     this.grappleEndAt = now + GRAPPLE_MAX_DURATION_MS;
     this.grappleCooldownUntil = now + 950;
+    EventBus.emit('combat:mobilityCooldowns', {
+      grappleCooldownMs: 950,
+      grappleReadyAt: Date.now() + 950,
+    });
     this.jumpsUsed = 1;
     this.player.body.setAllowGravity(false);
     soundManager.playSfx('swing');
@@ -1577,7 +1598,12 @@ export class DungeonBossScene extends Phaser.Scene {
     else if (this.cursors.right.isDown || this.keys.D.isDown || this.joystick.x > 0.2) dir = 1;
     this.player.facing = dir > 0 ? 'right' : 'left';
 
-    this.dashCooldownUntil = now + Math.round(1200 * bridge.dashCooldownMult);
+    const dashCd = Math.round(1200 * bridge.dashCooldownMult);
+    this.dashCooldownUntil = now + dashCd;
+    EventBus.emit('combat:mobilityCooldowns', {
+      dashCooldownMs: dashCd,
+      dashReadyAt: Date.now() + dashCd,
+    });
     this.dashActiveUntil = now + 220;
     this.invulnerableUntil = Math.max(this.invulnerableUntil, now + 320);
     this.player.body.setDragX(0);

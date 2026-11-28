@@ -3346,6 +3346,59 @@ export class OverworldScene extends Phaser.Scene {
    * Krang Dei Meas Clay veins (Tonle Sap Marsh & Mining Quarry), and Boss Hunt Mission Clues!
    */
   private buildWildernessCampfiresAndClues(): void {
+    // CraftPix-inspired Striped Khmer Silk Market Stalls & Laterite Sandstone Road Medallions
+    if (this.mapId === 'central_plaza' || this.mapId === 'market_street') {
+      const bevelSpots: Array<[number, number]> =
+        this.mapId === 'central_plaza'
+          ? [[560, 560], [1040, 560], [800, 740]]
+          : [[480, 560], [800, 560], [1120, 560]];
+      if (this.textures.exists('khmer_laterite_corner_bevel')) {
+        bevelSpots.forEach(([bx, by]) => {
+          this.add
+            .image(bx, by, 'khmer_laterite_corner_bevel')
+            .setDisplaySize(54, 54)
+            .setAlpha(0.86)
+            .setDepth(6);
+        });
+      }
+      const stallSpecs: Array<{ x: number; y: number; key: string; name: string }> =
+        this.mapId === 'market_street'
+          ? [
+              { x: 430, y: 420, key: 'khmer_striped_stall_red', name: 'Kampot Spice & Silk Stall' },
+              { x: 1170, y: 420, key: 'khmer_striped_stall_jade', name: 'Mekong Lotus & Fruit Stall' },
+            ]
+          : [
+              { x: 350, y: 690, key: 'khmer_striped_stall_red', name: 'Plaza Silk & Krama Stall' },
+              { x: 1250, y: 690, key: 'khmer_striped_stall_jade', name: 'Village Lotus Fruit Stall' },
+            ];
+      stallSpecs.forEach((st) => {
+        if (!this.textures.exists(st.key)) return;
+        const img = this.add
+          .image(st.x, st.y, st.key)
+          .setOrigin(0.5, 0.85)
+          .setDisplaySize(86, 72)
+          .setDepth(st.y)
+          .setInteractive({ useHandCursor: true });
+        img.on('pointerdown', () => {
+          soundManager.playSfx('click');
+          EventBus.emit('ui:openModal', { modal: 'market' });
+        });
+        this.add
+          .text(st.x, st.y + 8, `🏮 ${st.name}`, {
+            fontFamily: 'Fredoka, sans-serif',
+            fontSize: '10px',
+            fontStyle: 'bold',
+            color: '#f7dc84',
+            backgroundColor: 'rgba(22, 17, 14, 0.86)',
+            padding: { x: 5, y: 1 },
+          })
+          .setResolution(2)
+          .setScale(0.4)
+          .setOrigin(0.5, 0)
+          .setDepth(st.y + 6);
+      });
+    }
+
     // 1. Wilderness Campfire Outposts (wild_frontier, tonle_sap_marsh, cardamom_jungle, phnom_kulen, preah_vihear_cliffs)
     const camp = WILDERNESS_CAMPFIRES.find((c) => c.mapId === this.mapId);
     if (camp) {
@@ -6772,6 +6825,45 @@ export class OverworldScene extends Phaser.Scene {
 
     const len = Math.hypot(vx, vy);
     vfxManager.tickPerformanceMonitor(this, delta);
+
+    // Update 3.8 — Emit throttled Circular Minimap Radar telemetry (~7 Hz)
+    if (time - ((this as unknown as { _lastMinimapAt?: number })._lastMinimapAt ?? 0) > 140) {
+      (this as unknown as { _lastMinimapAt?: number })._lastMinimapAt = time;
+      const mw = this.mapId === 'phnom_kulen' ? 1400 : MAP_W;
+      const mh = this.mapId === 'phnom_kulen' ? 1000 : MAP_H;
+      const blips: Array<{ x: number; y: number; kind: 'npc' | 'portal' | 'boss' | 'campfire'; label?: string }> = [];
+      for (const npc of this.npcs) {
+        if (!npc) continue;
+        blips.push({
+          x: Phaser.Math.Clamp(npc.x / mw, 0.04, 0.96),
+          y: Phaser.Math.Clamp(npc.y / mh, 0.04, 0.96),
+          kind: 'npc',
+          label: npc.def?.name,
+        });
+      }
+      for (const lm of this.landmarks) {
+        const lblLower = (lm.label ?? '').toLowerCase();
+        const kind: 'portal' | 'boss' | 'campfire' =
+          lm.isDungeonPortal || lblLower.includes('boss') || lblLower.includes('shrine')
+            ? 'boss'
+            : lblLower.includes('campfire')
+              ? 'campfire'
+              : 'portal';
+        blips.push({
+          x: Phaser.Math.Clamp(lm.x / mw, 0.04, 0.96),
+          y: Phaser.Math.Clamp(lm.y / mh, 0.04, 0.96),
+          kind,
+          label: lm.label,
+        });
+      }
+      EventBus.emit('minimap:telemetry', {
+        mapId: this.mapId,
+        px: Phaser.Math.Clamp(this.player.x / mw, 0.04, 0.96),
+        py: Phaser.Math.Clamp(this.player.y / mh, 0.04, 0.96),
+        facing: this.player.facing,
+        blips: blips.slice(0, 28),
+      });
+    }
     const isMoving = len > 0.1;
     if (isMoving) {
       if (this.isSittingOnChair) {

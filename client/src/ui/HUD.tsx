@@ -96,6 +96,12 @@ import {
   type SeasonId,
 } from '../game/systems/SeasonClock';
 import { NativeDialog } from './NativeDialog';
+import { MinimapRadar } from './MinimapRadar';
+import { ActionHotbar } from './ActionHotbar';
+import { HeroPortraitAvatar } from './components/HeroPortraitAvatar';
+
+const HUD_SCALE_KEY = 'phum_khnhom_hud_scale_v1';
+const HUD_COMPACT_KEY = 'phum_khnhom_hud_compact_v1';
 
 interface HUDProps {
   player: PlayerState;
@@ -293,6 +299,41 @@ export const HUD: React.FC<HUDProps> = ({
   const [previewDiff, setPreviewDiff] = useState<DifficultyMode>('normal');
   const [previewParty, setPreviewParty] = useState(2);
   const [now, setNow] = useState(() => Date.now());
+  const [hudScale, setHudScale] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(HUD_SCALE_KEY));
+      return saved === 0.85 || saved === 1 || saved === 1.15 ? saved : 1;
+    } catch {
+      return 1;
+    }
+  });
+  const [compactHud, setCompactHud] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(HUD_COMPACT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const updateHudScale = (val: number) => {
+    setHudScale(val);
+    try {
+      window.localStorage.setItem(HUD_SCALE_KEY, String(val));
+    } catch {
+      // ignore
+    }
+  };
+  const toggleCompactHud = () => {
+    setCompactHud((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(HUD_COMPACT_KEY, next ? '1' : '0');
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     const syncFs = () => {
@@ -379,7 +420,29 @@ export const HUD: React.FC<HUDProps> = ({
   );
   const effectiveMaxHp = bridge.effectiveMaxHp;
   const hpPct = Math.max(0, Math.min(100, (player.hp / Math.max(1, effectiveMaxHp)) * 100));
+  const [lagHpPct, setLagHpPct] = useState(hpPct);
+  useEffect(() => {
+    if (hpPct < lagHpPct) {
+      const t = window.setTimeout(() => setLagHpPct(hpPct), 140);
+      return () => window.clearTimeout(t);
+    }
+    setLagHpPct(hpPct);
+  }, [hpPct, lagHpPct]);
+
+  const energyPct = Math.max(0, Math.min(100, player.lifeStats.healthy));
+  const xpForNext = Math.max(100, player.level * 120);
+  const xpPct = Math.max(4, Math.min(100, Math.round(((player.xp % xpForNext) / xpForNext) * 100)));
   const activeClassDef = KHMER_CLASSES[player.activeClass];
+  const classPortraitIcon =
+    player.activeClass === 'lbokator'
+      ? '⚔️'
+      : player.activeClass === 'shadow'
+        ? '🗡️'
+        : player.activeClass === 'archer'
+          ? '🏹'
+          : player.activeClass === 'mystic'
+            ? '🔮'
+            : '🐾';
 
   const countItem = (itemId: string) =>
     player.inventory.filter((i) => i.itemId === itemId).reduce((acc, i) => acc + i.quantity, 0);
@@ -444,77 +507,62 @@ export const HUD: React.FC<HUDProps> = ({
       ? 'Battambang'
       : 'Phnom Penh';
 
-  const zonePill = (
-    <div className="pointer-events-auto angkor-hud-bar px-3 sm:px-4 py-1.5 rounded-2xl flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs max-w-full">
-      <button
-        type="button"
-        onClick={onOpenServerCity}
-        title="Switch Cambodian City Server (Phnom Penh / Siem Reap / Kampot)"
-        className="font-display font-bold px-2 py-0.5 rounded-lg text-[10px] whitespace-nowrap border bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border-amber-400/40 transition cursor-pointer"
-      >
-        🌏 {cityLabel}
-      </button>
-
-      {zone === 'overworld' ? (
+  const contextualLiveStrip = (
+    <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1.5 max-w-full">
+      {/* Compact City + Area / Online Pill */}
+      <div className="angkor-glass px-2.5 py-1 rounded-full flex items-center gap-1.5 text-[10px] font-display font-bold">
+        <button
+          type="button"
+          onClick={onOpenServerCity}
+          title="Switch Cambodian City Server"
+          className="text-[#f7dc84] hover:text-white cursor-pointer transition"
+        >
+          🌏 {cityLabel}
+        </button>
+        <span className="w-px h-3 bg-[#d4af37]/30" />
         <button
           type="button"
           onClick={onOpenAreaSwitcher}
-          title="Click to switch Multiplayer Plaza Area (AREA 0 / AREA 1 / AREA 2)"
-          className="font-display font-bold px-2.5 py-0.5 rounded-lg text-[11px] whitespace-nowrap border bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border-emerald-400/45 transition cursor-pointer"
+          title={
+            networkStatus.online
+              ? `Connected to ${networkStatus.areaId} (${networkStatus.playerCount} online)`
+              : networkStatus.reconnecting
+                ? `Reconnecting...`
+                : 'Offline Mode — Click to switch Area'
+          }
+          className="inline-flex items-center gap-1 text-amber-100/90 hover:text-white cursor-pointer transition"
         >
-          {getVillageMapOrDefault(player.currentMapId).icon}{' '}
-          {getVillageMapOrDefault(player.currentMapId).name} · {networkStatus.areaId} ▾
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              networkStatus.online
+                ? 'bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse'
+                : networkStatus.reconnecting
+                  ? 'bg-amber-400 animate-ping'
+                  : 'bg-stone-400'
+            }`}
+          />
+          <span>
+            {zone === 'overworld'
+              ? `${networkStatus.areaId}`
+              : zone === 'farm'
+                ? `Farm Lv.${player.lifeStats.farmLevel}`
+                : zone === 'house'
+                  ? 'Stilt House'
+                  : zone === 'dungeon'
+                    ? 'Boss Arena'
+                    : zone.toUpperCase()}
+          </span>
+          <span className="opacity-70 hidden sm:inline">
+            · {networkStatus.online ? `${networkStatus.playerCount}` : 'Offline'}
+          </span>
         </button>
-      ) : zone === 'khmer_world' ? (
-        <button
-          type="button"
-          onClick={onOpenWorldMap}
-          title="Exploring Connected Khmer Cultural World — Click to open World Map [M]"
-          className="font-display font-bold px-2.5 py-0.5 rounded-lg text-[11px] whitespace-nowrap border bg-teal-500/25 hover:bg-teal-500/40 text-teal-200 border-teal-400/50 transition cursor-pointer"
-        >
-          {getKhmerWorldOrDefault(player.currentWorldId).icon}{' '}
-          {getKhmerWorldOrDefault(player.currentWorldId).name} ·{' '}
-          {getKhmerWorldOrDefault(player.currentWorldId).khmerName}
-        </button>
-      ) : (
-        <span
-          className={`font-display font-bold px-2.5 py-0.5 rounded-lg text-[11px] whitespace-nowrap border ${
-            zone === 'farm'
-              ? 'bg-amber-500/20 text-amber-200 border-amber-400/45'
-              : zone === 'house'
-              ? 'bg-orange-500/20 text-orange-200 border-orange-400/45'
-              : zone === 'club'
-              ? 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/45'
-              : 'bg-purple-500/25 text-purple-200 border-purple-400/50'
-          }`}
-        >
-          {zone === 'farm'
-            ? `My Homestead · Farm Lv.${player.lifeStats.farmLevel}`
-            : zone === 'house'
-            ? '🏡 My Khmer Stilt House · Interior'
-            : zone === 'club'
-            ? 'Phum Night Club · Lounge'
-            : zone === 'cavern'
-            ? '⛏️ Ancient Cavern · Mining & Relics'
-            : zone === 'tower'
-            ? '🗼 Endless Pagoda Tower (50F)'
-            : zone === 'festival_race'
-            ? '🛶 Bon Om Touk · Longboat Race'
-            : zone === 'pearl_dive'
-            ? '🫧 Koh Rong Coral Reef · Pearl Diving'
-            : zone === 'krom_hall'
-            ? `🏛️ [${player.kromTag || 'KROM'}] Krom Guild Hall · Interior`
-            : zone === 'pet_race'
-            ? '🏁 Village Pet Racing Arena'
-            : 'Ancient Cavern · Dungeon'}
-        </span>
-      )}
+      </div>
 
       {zone === 'farm' && onOpenYardDecor && (
         <button
           type="button"
           onClick={onOpenYardDecor}
-          className="px-2.5 py-0.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-white border border-emerald-300/50 font-display font-bold text-[11px] whitespace-nowrap shadow-sm transition cursor-pointer"
+          className="angkor-glass-btn px-2.5 py-1 rounded-full text-emerald-200 font-display font-bold text-[10px] cursor-pointer"
         >
           🌺 Decorate Yard
         </button>
@@ -531,7 +579,7 @@ export const HUD: React.FC<HUDProps> = ({
               mapId: 'green_park',
             })
           }
-          className="px-2.5 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200 font-display font-bold text-[11px] whitespace-nowrap shadow-sm transition cursor-pointer"
+          className="angkor-gold-cta px-2.5 py-1 rounded-full font-display font-bold text-[10px] cursor-pointer"
         >
           ← Exit Race
         </button>
@@ -548,7 +596,7 @@ export const HUD: React.FC<HUDProps> = ({
               mapId: 'central_plaza',
             })
           }
-          className="px-2.5 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200 font-display font-bold text-[11px] whitespace-nowrap shadow-sm transition cursor-pointer"
+          className="angkor-gold-cta px-2.5 py-1 rounded-full font-display font-bold text-[10px] cursor-pointer"
         >
           ← Exit Guild Hall
         </button>
@@ -565,20 +613,19 @@ export const HUD: React.FC<HUDProps> = ({
               mapId: 'green_park',
             })
           }
-          className="px-2.5 py-0.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 border border-sky-200 font-display font-bold text-[11px] whitespace-nowrap shadow-sm transition cursor-pointer"
+          className="angkor-gold-cta px-2.5 py-1 rounded-full font-display font-bold text-[10px] cursor-pointer"
         >
           ← Exit to Green Park
         </button>
       )}
 
-      {/* House Interior Quick Buttons: Decorate & Invite Friends */}
       {zone === 'house' && (
         <div className="flex items-center gap-1.5">
           {onOpenHouseDecor && (
             <button
               type="button"
               onClick={onOpenHouseDecor}
-              className="px-2.5 py-0.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 border border-amber-200 font-display font-bold text-[11px] whitespace-nowrap shadow-sm transition cursor-pointer"
+              className="angkor-gold-cta px-2.5 py-1 rounded-full font-display font-bold text-[10px] cursor-pointer"
             >
               🛋️ Decorate
             </button>
@@ -587,7 +634,7 @@ export const HUD: React.FC<HUDProps> = ({
             <button
               type="button"
               onClick={onInviteFriendsHome}
-              className="px-2.5 py-0.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 border border-sky-200 font-display font-bold text-[11px] whitespace-nowrap shadow-sm transition cursor-pointer"
+              className="angkor-glass-btn px-2.5 py-1 rounded-full text-sky-200 font-display font-bold text-[10px] cursor-pointer"
             >
               👥 Invite Friends
             </button>
@@ -595,110 +642,39 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       )}
 
-      {/* Sleek Connection Status Pill */}
-      <button
-        type="button"
-        onClick={onOpenAreaSwitcher}
-        title={
-          networkStatus.online
-            ? `Connected to ${networkStatus.areaId} (${networkStatus.playerCount} online)`
-            : networkStatus.reconnecting
-              ? `Reconnecting to ភូមិខ្ញុំ... (Attempt ${networkStatus.reconnectAttempt ?? 1}/6)`
-              : 'Colyseus server unreachable — playing in Offline Mode'
-        }
-        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[10px] font-display font-bold whitespace-nowrap border transition cursor-pointer ${
-          networkStatus.reconnecting
-            ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 animate-pulse'
-            : 'bg-slate-800/80 hover:bg-slate-700/80 border-slate-600/50 text-slate-300'
-        }`}
-      >
-        <span
-          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-            networkStatus.online
-              ? 'bg-emerald-400 shadow-[0_0_6px_#34d399] animate-pulse'
-              : networkStatus.reconnecting
-                ? 'bg-amber-400 animate-ping'
-                : 'bg-slate-400'
-          }`}
-        />
-        <span>
-          {networkStatus.online
-            ? `${networkStatus.playerCount} Online`
-            : networkStatus.reconnecting
-              ? 'Reconnecting...'
-              : 'Offline'}
-        </span>
-      </button>
-
-      {/* Overworld Quick Mount [V] & Plaza TOP 10 */}
-      {zone === 'overworld' && (
-        <div className="flex items-center gap-1">
-          {onToggleMount && (
-            <button
-              type="button"
-              onClick={onToggleMount}
-              title="Toggle Rideable Khmer Mount [V] (Press [H] to honk Tuk-Tuk horn!)"
-              className={`px-2 py-0.5 rounded-lg border font-display font-bold text-[10px] whitespace-nowrap transition cursor-pointer ${
-                player.activeMount
-                  ? 'bg-emerald-500/25 hover:bg-emerald-500/35 text-emerald-200 border-emerald-400/60'
-                  : 'bg-slate-800/85 hover:bg-slate-700/85 text-amber-200 border-amber-400/35'
-              }`}
-            >
-              {player.activeMount === 'mount_golden_cloud'
-                ? '☁️ Riding [V]'
-                : player.activeMount === 'mount_royal_elephant'
-                  ? '🐘 Riding [V]'
-                  : player.activeMount === 'mount_shadow_singha'
-                    ? '🦁 Riding [V]'
-                    : player.activeMount === 'mount_celestial_garuda'
-                      ? '🦅 Riding [V]'
-                      : player.activeMount === 'mount_spirit_dragon'
-                        ? '🐉 Riding [V]'
-                        : player.activeMount === 'mount_bamboo_hoverboard'
-                          ? '🛹 Riding [V]'
-                          : player.activeMount === 'mount_water_buffalo'
-                            ? '🐃 Riding [V]'
-                            : player.activeMount === 'mount_village_bicycle'
-                              ? '🚲 Riding [V]'
-                              : '☁️ Mount [V]'}
-            </button>
-          )}
-          {onOpenLeaderboard && (
-            <button
-              type="button"
-              onClick={onOpenLeaderboard}
-              title="View Plaza TOP TEN Hall of Fame"
-              className="px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/45 font-display font-bold text-[10px] whitespace-nowrap transition cursor-pointer"
-            >
-              🏛️ TOP 10
-            </button>
-          )}
-          {onOpenTukTukCart &&
-            (player.currentMapId === 'temple_district' ||
-              player.currentMapId === 'central_plaza') && (
-              <button
-                type="button"
-                onClick={onOpenTukTukCart}
-                title="Set Up Player-Run Tuk-Tuk Food Cart (Sell Hot Combat Buffs & Raid Elixirs!)"
-                className="px-2 py-0.5 rounded-lg bg-orange-500/25 hover:bg-orange-500/40 text-orange-200 border border-orange-400/50 font-display font-bold text-[10px] whitespace-nowrap transition cursor-pointer"
-              >
-                🚕 Food Cart
-              </button>
-            )}
-          {onOpenTreasureMap && player.activeTreasureMap && (
-            <button
-              type="button"
-              onClick={onOpenTreasureMap}
-              title="Read Active Torn Angkor Treasure Map Clue"
-              className="px-2 py-0.5 rounded-lg bg-amber-500/30 hover:bg-amber-500/45 text-amber-100 border border-amber-300/60 font-display font-bold text-[10px] whitespace-nowrap transition cursor-pointer"
-            >
-              🗺️ Map Clue
-            </button>
-          )}
-        </div>
+      {zone === 'overworld' && onOpenLeaderboard && !compactHud && (
+        <button
+          type="button"
+          onClick={onOpenLeaderboard}
+          title="View Plaza TOP TEN Hall of Fame"
+          className="hidden xl:inline-flex angkor-glass-btn px-2.5 py-1 rounded-full text-[#f7dc84] font-display font-bold text-[10px] cursor-pointer"
+        >
+          🏛️ TOP 10
+        </button>
       )}
 
-      {/* Live Server-Wide World Boss Raid Join Pill */}
+      {zone === 'overworld' &&
+        onOpenTukTukCart &&
+        (player.currentMapId === 'temple_district' || player.currentMapId === 'central_plaza') && (
+          <button
+            type="button"
+            onClick={onOpenTukTukCart}
+            className="hidden xl:inline-flex angkor-glass-btn px-2.5 py-1 rounded-full text-orange-200 font-display font-bold text-[10px] cursor-pointer"
+          >
+            🚕 Food Cart
+          </button>
+        )}
+
+      {zone === 'overworld' && onOpenTreasureMap && player.activeTreasureMap && (
+        <button
+          type="button"
+          onClick={onOpenTreasureMap}
+          className="angkor-gold-cta px-2.5 py-1 rounded-full font-display font-bold text-[10px] cursor-pointer"
+        >
+          🗺️ Map Clue
+        </button>
+      )}
+
       {worldBossSnap.active && zone !== 'world_boss' && (
         <button
           type="button"
@@ -706,14 +682,12 @@ export const HUD: React.FC<HUDProps> = ({
             soundManager.playSfx('victory');
             EventBus.emit('worldBoss:enterRequest');
           }}
-          title="Ancient Naga Colossus has awakened in Sunken Ruins! Click to join the 20-player Shared HP World Boss Raid!"
-          className="px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-cyan-400 via-amber-300 to-cyan-400 hover:brightness-110 text-slate-950 border border-white/70 font-display font-bold text-[10px] whitespace-nowrap shadow-[0_0_12px_rgba(34,211,238,0.45)] animate-pulse cursor-pointer transition"
+          className="px-2.5 py-1 rounded-full bg-gradient-to-r from-cyan-400 via-[#f7dc84] to-cyan-400 hover:brightness-110 text-[#16110e] border border-white/80 font-display font-black text-[10px] shadow-[0_0_14px_rgba(34,211,238,0.5)] animate-pulse cursor-pointer transition"
         >
           🐉 World Boss ({Math.max(0, Math.round((worldBossSnap.hp / Math.max(1, worldBossSnap.maxHp)) * 100))}% · {formatCountdown(worldBossSnap.remainingMs)})
         </button>
       )}
 
-      {/* Live Monsoon Night Black Market Smuggler Pill */}
       {blackMarketSnap.active && (
         <button
           type="button"
@@ -726,14 +700,12 @@ export const HUD: React.FC<HUDProps> = ({
               mapId: 'bamboo_forest',
             });
           }}
-          title="Monsoon Night Black Market Smuggler has appeared in the NE corner of Misty Bamboo Forest!"
-          className="px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-emerald-950 via-teal-900 to-amber-900 hover:brightness-110 text-amber-200 border border-amber-400/80 font-display font-bold text-[10px] whitespace-nowrap shadow-md animate-pulse cursor-pointer transition"
+          className="px-2.5 py-1 rounded-full bg-[#16110e]/90 border border-[#d4af37] text-[#f7dc84] font-display font-bold text-[10px] animate-pulse cursor-pointer"
         >
           🏮 Black Market (Bamboo)
         </button>
       )}
 
-      {/* Unclaimed Auction/Trade Mailbox Pill */}
       {unclaimedMailCount > 0 && onOpenMailbox && (
         <button
           type="button"
@@ -741,14 +713,12 @@ export const HUD: React.FC<HUDProps> = ({
             soundManager.playSfx('click');
             onOpenMailbox();
           }}
-          title="You have unclaimed Auction payouts or won items in your Mailbox!"
-          className="px-2.5 py-0.5 rounded-lg bg-gradient-to-r from-sky-500 to-emerald-500 hover:brightness-110 text-slate-950 border border-sky-200 font-display font-bold text-[10px] whitespace-nowrap shadow-md animate-pulse cursor-pointer transition"
+          className="px-2.5 py-1 rounded-full bg-sky-500/90 hover:bg-sky-400 text-[#16110e] border border-sky-200 font-display font-bold text-[10px] animate-pulse cursor-pointer"
         >
           📬 Claim Mail ({unclaimedMailCount})
         </button>
       )}
 
-      {/* Live Dynamic World Event Pill */}
       {activeWorldEvent && (
         <button
           type="button"
@@ -766,8 +736,7 @@ export const HUD: React.FC<HUDProps> = ({
               mapId: targetMap,
             });
           }}
-          title={`${activeWorldEvent.def.description} Click to jump right into the event!`}
-          className={`px-2 py-0.5 rounded-lg border font-display font-bold text-[10px] whitespace-nowrap shadow-sm animate-pulse cursor-pointer transition ${activeWorldEvent.def.pillBgClass}`}
+          className={`px-2.5 py-1 rounded-full border font-display font-bold text-[10px] shadow-sm animate-pulse cursor-pointer transition ${activeWorldEvent.def.pillBgClass}`}
         >
           {activeWorldEvent.def.icon} {activeWorldEvent.def.name}{' '}
           {activeWorldEvent.eventId === 'golden_frog_rain'
@@ -779,7 +748,6 @@ export const HUD: React.FC<HUDProps> = ({
         </button>
       )}
 
-      {/* Active Seasonal Khmer Festival Pill */}
       {seasonSnap.activeFestival && onOpenFestival && zone === 'overworld' && (() => {
         const fDef = KHMER_FESTIVALS[seasonSnap.activeFestival];
         return (
@@ -789,107 +757,12 @@ export const HUD: React.FC<HUDProps> = ({
               soundManager.playSfx('click');
               onOpenFestival();
             }}
-            title={`${fDef.name} (${fDef.khmerName}) — Click to join the Khmer Festival!`}
-            className={`px-2 py-0.5 rounded-lg border font-display font-bold text-[10px] whitespace-nowrap shadow-sm cursor-pointer transition ${fDef.pillBgClass}`}
+            className={`px-2.5 py-1 rounded-full border font-display font-bold text-[10px] shadow-sm cursor-pointer transition ${fDef.pillBgClass}`}
           >
             {fDef.icon} {fDef.shortTag}
           </button>
         );
       })()}
-
-      {/* 4-Season Weather & Lunar Clock Badge */}
-      <button
-        type="button"
-        onClick={() => {
-          soundManager.playSfx('click');
-          setSettingsModalOpen(true);
-        }}
-        title={`${seasonSnap.season.name} · Day ${seasonSnap.dayOfSeason}/14 · ${seasonSnap.lunarLabel} · ${seasonSnap.periodLabel} (${seasonSnap.timeText}). ${seasonSnap.synergy.bannerLabel}`}
-        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-800/80 hover:bg-slate-700/80 border border-slate-600/50 text-[10px] font-display font-bold text-slate-200 whitespace-nowrap transition cursor-pointer"
-      >
-        <span>{seasonSnap.season.icon}</span>
-        <span className="hidden sm:inline">{seasonSnap.season.shortLabel}</span>
-        <span className="text-amber-300/80">D{seasonSnap.dayOfSeason}</span>
-        <span>{seasonSnap.period === 'night' ? seasonSnap.lunarIcon : seasonSnap.periodIcon}</span>
-        {seasonSnap.synergy.bannerShort && (
-          <span className="hidden md:inline px-1.5 py-0.2 rounded bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 text-[9px] font-extrabold">
-            {seasonSnap.synergy.bannerShort}
-          </span>
-        )}
-      </button>
-
-      {/* Divider */}
-      <span className="hidden sm:inline-block w-px h-4 bg-amber-400/25" />
-
-      {/* Sleek HP Bar + Coins + Diamonds + VIP */}
-      <div className="flex items-center gap-2.5 shrink-0">
-        <div className="flex items-center gap-1.5">
-          <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-500 shrink-0 drop-shadow-[0_0_4px_rgba(244,63,94,0.6)]" />
-          <div className="w-16 sm:w-20 h-2.5 rounded-full bg-slate-900 border border-rose-400/40 overflow-hidden shadow-inner">
-            <div
-              className="h-full bg-gradient-to-r from-rose-600 via-red-500 to-rose-400 transition-all shadow-[0_0_8px_rgba(244,63,94,0.6)]"
-              style={{ width: `${hpPct}%` }}
-            />
-          </div>
-          <span className="font-mono font-bold text-rose-100 text-[11px] whitespace-nowrap">
-            {Math.min(player.hp, effectiveMaxHp)}/{effectiveMaxHp}
-          </span>
-        </div>
-
-        <span className="inline-flex items-center gap-1 font-mono font-bold text-amber-300 whitespace-nowrap text-[11px]">
-          <Coins className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          {player.currencies.coins.toLocaleString()}
-        </span>
-
-        {/* Compact Diamond Balance + Store Shortcut */}
-        <button
-          type="button"
-          onClick={() => {
-            soundManager.playSfx('click');
-            onOpenDiamondStore();
-          }}
-          title="Open Royal Diamond Store & Monthly Village Pass"
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 border border-sky-400/45 font-mono font-bold text-sky-200 text-[11px] whitespace-nowrap transition cursor-pointer"
-        >
-          <Gem className="w-3 h-3 text-sky-400 shrink-0" />
-          <span>{player.currencies.diamonds.toLocaleString()}</span>
-          <span className="w-3.5 h-3.5 rounded-full bg-sky-400 text-slate-950 text-[10px] leading-none flex items-center justify-center font-black">
-            +
-          </span>
-        </button>
-
-        {Boolean(player.villagePassUntil && player.villagePassUntil > now) && (
-          <>
-            <span
-              title="VIP Convenience Pass Active (+6 Farm Plots, 0% Market Tax, Portable Bank Vault & Daily Reliquary Key)"
-              className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 border border-amber-200 font-display font-bold text-[9px] shrink-0"
-            >
-              <Crown className="w-2.5 h-2.5" /> VIP
-            </span>
-            {onOpenPortableBank && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundManager.playSfx('click');
-                  onOpenPortableBank();
-                }}
-                title="VIP Perk: Portable Bank Vault — Deposit or withdraw Coins anywhere!"
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-200 border border-emerald-400/50 font-display font-bold text-[10px] whitespace-nowrap transition cursor-pointer shrink-0"
-              >
-                🏦 Vault
-              </button>
-            )}
-          </>
-        )}
-        {player.activeTitle && (
-          <span
-            title={`Equipped Title: ${player.activeTitle}`}
-            className="hidden sm:inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500/30 to-rose-500/30 text-amber-200 border border-amber-400/60 font-display font-bold text-[9px] shrink-0"
-          >
-            👑 {player.activeTitle}
-          </span>
-        )}
-      </div>
     </div>
   );
 
@@ -898,952 +771,1104 @@ export const HUD: React.FC<HUDProps> = ({
   const claimablePass = countClaimablePassRewards(player);
   const seasonPassInfo = getSeasonPassTierFromXp(player.seasonPassXp ?? 0);
   const totalMenuAlerts =
-    claimableBounties + (dailyLoginStatus.claimedToday ? 0 : 1) + claimablePass;
+    claimableBounties +
+    (dailyLoginStatus.claimedToday ? 0 : 1) +
+    claimablePass +
+    inboxCount +
+    unclaimedMailCount;
+
+  const isVipActive = Boolean(player.villagePassUntil && player.villagePassUntil > now);
+  const isKulenActive = Boolean(player.kulenBlessingUntil && player.kulenBlessingUntil > now);
+  const isMonsoonLuck = Boolean(seasonSnap.season.autoWatersFarm);
 
   return (
     <>
-      <div className="pointer-events-none fixed inset-x-0 top-6 z-20 w-full max-w-full box-border px-2 sm:px-3 pt-1.5 flex flex-col gap-1.5 overflow-x-clip">
-        <div className="w-full max-w-full flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 min-w-0">
-          {/* TOP-LEFT: Royal Angkor Primary Action Cluster + Categorized Command Grid Menu */}
-          <div className="pointer-events-auto flex items-center gap-1.5 shrink-0 relative">
-            <button
-              type="button"
-              onClick={() => {
-                soundManager.playSfx('click');
-                setMenuDropdownOpen((o) => !o);
-              }}
-              className="angkor-btn-gold relative px-3 sm:px-3.5 py-1.5 rounded-xl font-display font-bold text-xs sm:text-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <Menu className="w-4 h-4 shrink-0" />
-              <span>MENU</span>
-              {totalMenuAlerts > 0 && (
-                <span
-                  title={`${totalMenuAlerts} reward(s) ready to claim!`}
-                  className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center border border-slate-950 shadow animate-pulse"
-                >
-                  {totalMenuAlerts > 9 ? '9+' : totalMenuAlerts}
-                </span>
-              )}
-            </button>
-
-            {onOpenSeasonPass && (
+      <div className="pointer-events-none fixed inset-x-0 top-6 z-20 w-full max-w-full box-border px-2.5 sm:px-3.5 pt-1.5 flex flex-col gap-1.5">
+        {/* TOP 3-ZONE ROW: TOP-LEFT HERO PORTRAIT & BARS | TOP-CENTER CONTEXTUAL | TOP-RIGHT CURRENCY + UTILITIES + MINIMAP */}
+        <div className="w-full max-w-full flex items-start justify-between gap-2 min-w-0">
+          {/* ==============================================================
+              TOP-LEFT CORNER — HERO PORTRAIT, DAMAGE-LAG HP, ENERGY, XP & BUFF STRIP
+              ============================================================== */}
+          <div
+            className="pointer-events-auto flex flex-col items-start gap-1.5 shrink-0"
+            style={{ transform: `scale(${hudScale})`, transformOrigin: 'top left' }}
+          >
+            <div className="angkor-glass p-1.5 sm:p-2 rounded-2xl flex items-center gap-1.5 sm:gap-2.5 min-w-[154px] max-w-[174px] sm:min-w-[258px] sm:max-w-none">
+              {/* Circular Gold-Ringed Live Pixel-Art Hero Portrait Frame (Click -> Character Profile) */}
               <button
                 type="button"
                 onClick={() => {
                   soundManager.playSfx('click');
-                  onOpenSeasonPass();
+                  onOpenProfile();
                 }}
-                title={`Angkor Season Pass · Tier ${seasonPassInfo.tier}/20`}
-                className="angkor-btn relative px-2.5 py-1.5 rounded-xl font-display font-bold text-xs flex items-center gap-1 shrink-0 cursor-pointer"
+                title={`${player.name} (${activeClassDef.khmerName}) — Click to open Character Profile`}
+                className="relative w-[38px] h-[38px] sm:w-[54px] sm:h-[54px] rounded-full bg-gradient-to-b from-[#33261b] via-[#1c1510] to-[#0f0b09] border-2 border-[#d4af37] shadow-[0_0_16px_rgba(212,175,55,0.38),inset_0_0_10px_rgba(247,220,132,0.22)] flex items-center justify-center shrink-0 transition duration-150 hover:border-[#f7dc84] active:scale-95 cursor-pointer"
               >
-                <Crown className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="hidden md:inline text-amber-100">T{seasonPassInfo.tier}</span>
-                {claimablePass > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-emerald-500 text-slate-950 text-[9px] font-black flex items-center justify-center border border-slate-950">
-                    {claimablePass}
-                  </span>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onOpenWorldMap}
-              aria-label="World Map (M)"
-              title="Fullscreen World Map, City Districts & Biome Pylons (M)"
-              className="angkor-btn px-2.5 py-1.5 rounded-xl font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-            >
-              <MapIcon className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="hidden sm:inline text-slate-100">Map</span>
-            </button>
-
-            {onOpenExplorerJournal && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundManager.playSfx('click');
-                  onOpenExplorerJournal();
-                }}
-                aria-label="Explorer's Journal (J)"
-                title="24-Boss Explorer's Journal & Hunt Tracker (J)"
-                className="angkor-btn relative px-2.5 py-1.5 rounded-xl font-display font-bold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <BookOpen className="w-4 h-4 text-rose-400 shrink-0" />
-                <span className="hidden lg:inline text-slate-100">Journal</span>
-                <span className="px-1 py-0.2 rounded bg-rose-500/25 border border-rose-400/40 text-rose-200 font-mono text-[9px]">
-                  {(player.discoveredBosses?.length ?? 1)}/24
+                <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center p-0.5">
+                  <HeroPortraitAvatar loadout={player.loadout} size={52} />
+                </div>
+                {/* Class Emblem Mini-Pin */}
+                <span className="absolute -top-1 -left-1 w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-[#16110e] border border-[#d4af37]/80 flex items-center justify-center text-[9px] sm:text-[10px] shadow">
+                  {classPortraitIcon}
+                </span>
+                {/* Level Pill */}
+                <span className="absolute -bottom-1 -right-1 px-1 sm:px-1.5 py-0.2 rounded-full bg-gradient-to-r from-[#b8861e] to-[#f7dc84] text-[#16110e] border border-[#16110e] font-mono font-black text-[8px] sm:text-[9px] leading-tight shadow angkor-tabular">
+                  Lv.{player.level}
                 </span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={onOpenInventory}
-              aria-label="Inventory (I)"
-              title="Inventory · Wearing & Container (I / B)"
-              className="angkor-btn p-2 rounded-xl shrink-0 cursor-pointer"
-            >
-              <Backpack className="w-4 h-4 text-amber-300" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenInbox}
-              aria-label="Mail Inbox"
-              title="Mail Inbox · Friend Requests & Dungeon Invites"
-              className="angkor-btn relative p-2 rounded-xl shrink-0 cursor-pointer"
-            >
-              <Mail className="w-4 h-4 text-sky-300" />
-              {inboxCount > 0 && (
-                <span className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center border border-slate-950 animate-bounce">
-                  {inboxCount > 9 ? '!' : inboxCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleChat}
-              aria-label="Toggle Chat"
-              className={`angkor-btn p-2 rounded-xl shrink-0 cursor-pointer ${chatOpen ? 'ring-2 ring-amber-400/80 border-amber-300' : ''}`}
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-300" />
-            </button>
-
-            {/* CATEGORIZED ROYAL ANGKOR COMMAND DRAWER */}
-            {menuDropdownOpen && (() => {
-              const closeAnd = (fn?: () => void) => () => {
-                soundManager.playSfx('click');
-                setMenuDropdownOpen(false);
-                fn?.();
-              };
-              const tabs: Array<{
-                id: 'adventure' | 'craft' | 'trade' | 'culture' | 'system';
-                label: string;
-                icon: string;
-                alert?: number;
-              }> = [
-                { id: 'adventure', label: 'Adventure', icon: '⚔️', alert: unspentSkillPoints > 0 ? unspentSkillPoints : undefined },
-                { id: 'craft', label: 'Village', icon: '🌾' },
-                { id: 'trade', label: 'Economy', icon: '🪙', alert: unclaimedMailCount > 0 ? unclaimedMailCount : undefined },
-                { id: 'culture', label: 'Social', icon: '🏮', alert: inboxCount > 0 ? inboxCount : undefined },
-                { id: 'system', label: 'Rewards', icon: '🎁', alert: totalMenuAlerts > 0 ? totalMenuAlerts : undefined },
-              ];
-              type MenuTile = {
-                key: string;
-                label: string;
-                sub?: string;
-                badge?: string;
-                badgeTone?: string;
-                icon: React.ReactNode;
-                onClick: () => void;
-              };
-              const tilesByCat: Record<typeof menuCategory, MenuTile[]> = {
-                adventure: [
-                  ...(onOpenExplorerJournal
-                    ? [{
-                        key: 'journal',
-                        label: "Explorer's Journal (J)",
-                        sub: '24 Bosses & Hunts',
-                        badge: `${player.discoveredBosses?.length ?? 1}/24`,
-                        badgeTone: 'bg-rose-500/25 text-rose-200 border-rose-400/40',
-                        icon: <BookOpen className="w-4 h-4 text-rose-400" />,
-                        onClick: closeAnd(onOpenExplorerJournal),
-                      }]
-                    : []),
-                  {
-                    key: 'worldmap',
-                    label: 'World Map (M)',
-                    sub: 'Biomes & Pylons',
-                    icon: <MapIcon className="w-4 h-4 text-emerald-400" />,
-                    onClick: closeAnd(onOpenWorldMap),
-                  },
-                  {
-                    key: 'skills',
-                    label: 'Skills & Talents (K)',
-                    sub: 'Class & Life Trees',
-                    badge: unspentSkillPoints > 0 ? `${unspentSkillPoints} PT` : undefined,
-                    badgeTone: 'bg-emerald-500/30 text-emerald-200 border-emerald-400/50',
-                    icon: <Award className="w-4 h-4 text-amber-400" />,
-                    onClick: closeAnd(onOpenSkills),
-                  },
-                  ...(onOpenPagodaTower
-                    ? [{
-                        key: 'tower',
-                        label: 'Pagoda Tower (50F)',
-                        sub: 'Endless Gauntlet',
-                        badge: `F${player.highestTowerFloor ?? 0}`,
-                        badgeTone: 'bg-purple-500/25 text-purple-200 border-purple-400/40',
-                        icon: <Swords className="w-4 h-4 text-purple-400" />,
-                        onClick: closeAnd(onOpenPagodaTower),
-                      }]
-                    : []),
-                  ...(onOpenArena
-                    ? [{
-                        key: 'arena',
-                        label: 'Kun Khmer 1v1 Ring',
-                        sub: 'Ranked PvP Spar',
-                        badge: `${player.pvpElo ?? 1200}`,
-                        badgeTone: 'bg-red-500/25 text-red-200 border-red-400/40',
-                        icon: <Swords className="w-4 h-4 text-red-400" />,
-                        onClick: closeAnd(onOpenArena),
-                      }]
-                    : []),
-                  ...(onOpenMuseum
-                    ? [{
-                        key: 'museum',
-                        label: 'Angkor Relic Museum',
-                        sub: 'Ancient Donations',
-                        badge: `${(player.museumDonations ?? []).length}/12`,
-                        badgeTone: 'bg-teal-500/25 text-teal-200 border-teal-400/40',
-                        icon: <BookOpen className="w-4 h-4 text-teal-400" />,
-                        onClick: closeAnd(onOpenMuseum),
-                      }]
-                    : []),
-                  {
-                    key: 'bestiary',
-                    label: 'Bestiary & Boss Log',
-                    sub: 'Loot & Lore Index',
-                    icon: <BookOpen className="w-4 h-4 text-amber-300" />,
-                    onClick: closeAnd(onOpenBestiary),
-                  },
-                  ...(onOpenTreasureMap
-                    ? [{
-                        key: 'treasure',
-                        label: 'Torn Treasure Map',
-                        sub: 'Buried Relics',
-                        badge: player.activeTreasureMap ? 'ACTIVE' : undefined,
-                        badgeTone: 'bg-amber-500/30 text-amber-200 border-amber-300/50',
-                        icon: <MapIcon className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onOpenTreasureMap),
-                      }]
-                    : []),
-                ],
-                craft: [
-                  ...(onOpenArtisanWorkshop
-                    ? [{
-                        key: 'artisan',
-                        label: 'Khmer Artisan Workshops',
-                        sub: 'Pottery · Loom · Churn',
-                        badge: `${(player.ownedArtisanStations ?? []).length}/3`,
-                        badgeTone: 'bg-orange-500/25 text-orange-200 border-orange-400/40',
-                        icon: <Sparkles className="w-4 h-4 text-orange-400" />,
-                        onClick: closeAnd(onOpenArtisanWorkshop),
-                      }]
-                    : []),
-                  {
-                    key: 'farm',
-                    label: 'Farm & Livestock',
-                    sub: 'Crops, Cows & Hens',
-                    icon: <Sprout className="w-4 h-4 text-lime-400" />,
-                    onClick: closeAnd(onOpenFarmModal),
-                  },
-                  {
-                    key: 'reforge',
-                    label: 'Reforge, Shimmer & ATM',
-                    sub: 'Blacksmith & Bank',
-                    icon: <Hammer className="w-4 h-4 text-amber-400" />,
-                    onClick: closeAnd(onOpenReforge),
-                  },
-                  ...(onOpenAwakening
-                    ? [{
-                        key: 'awaken',
-                        label: 'Awaken Weapon Forge',
-                        sub: 'Mythic Ascensions',
-                        badge: `${(player.awakenedWeapons ?? []).length}/5`,
-                        badgeTone: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/40',
-                        icon: <Sparkles className="w-4 h-4 text-cyan-400" />,
-                        onClick: closeAnd(onOpenAwakening),
-                      }]
-                    : []),
-                  {
-                    key: 'wardrobe',
-                    label: 'Hair & Look Mirror',
-                    sub: 'Appearance & Vanity',
-                    icon: <Sparkles className="w-4 h-4 text-pink-400" />,
-                    onClick: closeAnd(onOpenWardrobe),
-                  },
-                  ...(onOpenDyeStudio
-                    ? [{
-                        key: 'dye',
-                        label: 'Outfit Dye Studio',
-                        sub: 'Krama & Silk Tints',
-                        icon: <span className="text-sm leading-none">🎨</span>,
-                        onClick: closeAnd(onOpenDyeStudio),
-                      }]
-                    : []),
-                  {
-                    key: 'inventory',
-                    label: 'Inventory (I / B)',
-                    sub: 'Gear & Storage Bag',
-                    icon: <Backpack className="w-4 h-4 text-emerald-400" />,
-                    onClick: closeAnd(onOpenInventory),
-                  },
-                  ...(onOpenTukTukCart
-                    ? [{
-                        key: 'tuktukcart',
-                        label: 'Tuk-Tuk Food Cart',
-                        sub: 'Sell Hot Buffs',
-                        icon: <Store className="w-4 h-4 text-orange-400" />,
-                        onClick: closeAnd(onOpenTukTukCart),
-                      }]
-                    : []),
-                ],
-                trade: [
-                  {
-                    key: 'market',
-                    label: 'Village Market',
-                    sub: Boolean(player.villagePassUntil && player.villagePassUntil > now) ? '👑 0% VIP Tax' : '5% Market Tax',
-                    icon: <Store className="w-4 h-4 text-amber-400" />,
-                    onClick: closeAnd(onOpenMarket),
-                  },
-                  ...(onOpenFloatingMarket
-                    ? [{
-                        key: 'floating',
-                        label: 'Floating River Market',
-                        sub: 'Regional Cargo Trade',
-                        badge: 'TRADE',
-                        badgeTone: 'bg-teal-500/25 text-teal-200 border-teal-400/40',
-                        icon: <Store className="w-4 h-4 text-teal-400" />,
-                        onClick: closeAnd(onOpenFloatingMarket),
-                      }]
-                    : []),
-                  ...(onOpenAuctionHouse
-                    ? [{
-                        key: 'auction',
-                        label: 'Auction House',
-                        sub: 'Rare+ Player Bids',
-                        badge: 'BID',
-                        badgeTone: 'bg-amber-500/25 text-amber-200 border-amber-400/40',
-                        icon: <Sparkles className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onOpenAuctionHouse),
-                      }]
-                    : []),
-                  ...(onStartDeliveryRun
-                    ? [{
-                        key: 'delivery',
-                        label: 'Express Delivery Job',
-                        sub: 'Timed Tuk-Tuk Run',
-                        badge: '90s',
-                        badgeTone: 'bg-orange-500/25 text-orange-200 border-orange-400/40',
-                        icon: <Zap className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onStartDeliveryRun),
-                      }]
-                    : []),
-                  ...(onOpenMailbox
-                    ? [{
-                        key: 'mailbox',
-                        label: 'Mailbox & Trade Log',
-                        sub: 'Auction Payouts',
-                        badge: unclaimedMailCount > 0 ? `${unclaimedMailCount}` : undefined,
-                        badgeTone: 'bg-rose-500 text-white border-rose-300',
-                        icon: <Mail className="w-4 h-4 text-sky-400" />,
-                        onClick: closeAnd(onOpenMailbox),
-                      }]
-                    : []),
-                  {
-                    key: 'diamonds',
-                    label: 'Diamond Store & VIP',
-                    sub: 'Mounts, Wings & Pass',
-                    icon: <Gem className="w-4 h-4 text-sky-400" />,
-                    onClick: closeAnd(onOpenDiamondStore),
-                  },
-                  ...(onOpenReliquary
-                    ? [{
-                        key: 'reliquary',
-                        label: 'Mystery Reliquary',
-                        sub: 'Ancient Loot Keys',
-                        badge: `🗝️ ${player.reliquaryKeys ?? 0}`,
-                        badgeTone: 'bg-amber-500/25 text-amber-200 border-amber-400/40',
-                        icon: <Gem className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onOpenReliquary),
-                      }]
-                    : []),
-                ],
-                culture: [
-                  {
-                    key: 'friends',
-                    label: 'Friends & Inbox',
-                    sub: 'Co-op & Whispers',
-                    badge: inboxCount > 0 ? `${inboxCount}` : undefined,
-                    badgeTone: 'bg-rose-500 text-white border-rose-300',
-                    icon: <Users className="w-4 h-4 text-sky-400" />,
-                    onClick: closeAnd(onOpenFriends),
-                  },
-                  ...(onOpenKrom
-                    ? [{
-                        key: 'krom',
-                        label: 'Krom (Guild / Clan)',
-                        sub: player.kromTag ? `[${player.kromTag}] Hall` : 'Join or Create',
-                        icon: <Crown className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onOpenKrom),
-                      }]
-                    : []),
-                  ...(onOpenKromWar
-                    ? [{
-                        key: 'kromwar',
-                        label: 'Krom Territory Wars',
-                        sub: 'Weekly Map Control',
-                        icon: <Swords className="w-4 h-4 text-rose-400" />,
-                        onClick: closeAnd(onOpenKromWar),
-                      }]
-                    : []),
-                  ...(onOpenSbekThom
-                    ? [{
-                        key: 'sbekthom',
-                        label: 'Sbek Thom & Reamker',
-                        sub: 'Shadow Puppet Lore',
-                        badge: `${Math.min(5, player.reamkerQuestStep ?? 0)}/5`,
-                        badgeTone: 'bg-orange-500/25 text-orange-200 border-orange-400/40',
-                        icon: <Sparkles className="w-4 h-4 text-orange-400" />,
-                        onClick: closeAnd(onOpenSbekThom),
-                      }]
-                    : []),
-                  ...(onOpenFolkGames
-                    ? [{
-                        key: 'folkgames',
-                        label: 'Folk Games Courtyard',
-                        sub: 'Angkunh · K’aom · Prot',
-                        icon: <span className="text-sm leading-none">🏮</span>,
-                        onClick: closeAnd(onOpenFolkGames),
-                      }]
-                    : []),
-                  {
-                    key: 'club',
-                    label: 'Club: Bay Khom & Cards',
-                    sub: 'Tien Len · Ouk Chess',
-                    icon: <Sparkles className="w-4 h-4 text-fuchsia-400" />,
-                    onClick: closeAnd(onOpenClubGames),
-                  },
-                  ...(onOpenKiteWorkshop
-                    ? [{
-                        key: 'kite',
-                        label: 'Khleng Ek Kites',
-                        sub: 'Craft & Glide Sky',
-                        icon: <span className="text-sm leading-none">🪁</span>,
-                        onClick: closeAnd(onOpenKiteWorkshop),
-                      }]
-                    : []),
-                  ...(onOpenInstrumentJam
-                    ? [{
-                        key: 'music',
-                        label: 'Play Khmer Music',
-                        sub: '5 Live Instruments',
-                        icon: <Sparkles className="w-4 h-4 text-amber-300" />,
-                        onClick: closeAnd(onOpenInstrumentJam),
-                      }]
-                    : []),
-                  ...(onOpenPetEvolution
-                    ? [{
-                        key: 'petevo',
-                        label: 'Pet Evolution',
-                        sub: 'Feed & 3-Stage Grow',
-                        icon: <Sparkles className="w-4 h-4 text-sky-400" />,
-                        onClick: closeAnd(onOpenPetEvolution),
-                      }]
-                    : []),
-                  ...(onOpenPetRace
-                    ? [{
-                        key: 'petrace',
-                        label: 'Pet Racing Arena',
-                        sub: '6-Lane Derby',
-                        icon: <Crown className="w-4 h-4 text-emerald-400" />,
-                        onClick: closeAnd(onOpenPetRace),
-                      }]
-                    : []),
-                  ...(onOpenPartyHost
-                    ? [{
-                        key: 'party',
-                        label: 'Host Village Party',
-                        sub: 'Fireworks & Feast',
-                        icon: <Gift className="w-4 h-4 text-rose-400" />,
-                        onClick: closeAnd(onOpenPartyHost),
-                      }]
-                    : []),
-                  ...(onOpenFestival
-                    ? [{
-                        key: 'festival',
-                        label: 'Khmer Festivals',
-                        sub: 'Seasonal Events',
-                        icon: <Sparkles className="w-4 h-4 text-sky-300" />,
-                        onClick: closeAnd(onOpenFestival),
-                      }]
-                    : []),
-                  ...(onOpenRunway
-                    ? [{
-                        key: 'runway',
-                        label: 'Fashion Runway',
-                        sub: 'Weekly Style Contest',
-                        icon: <Crown className="w-4 h-4 text-pink-400" />,
-                        onClick: closeAnd(onOpenRunway),
-                      }]
-                    : []),
-                  ...(onOpenBond
-                    ? [{
-                        key: 'bond',
-                        label: 'Lotus Bond Ring',
-                        sub: player.bondPartner?.status === 'accepted' ? '💖 Bonded' : 'Partner Pact',
-                        icon: <Heart className="w-4 h-4 text-rose-400" />,
-                        onClick: closeAnd(onOpenBond),
-                      }]
-                    : []),
-                  ...(onOpenScryingMirror
-                    ? [{
-                        key: 'scry',
-                        label: 'Scrying Mirror',
-                        sub: 'Village Cheer',
-                        icon: <Globe2 className="w-4 h-4 text-cyan-400" />,
-                        onClick: closeAnd(onOpenScryingMirror),
-                      }]
-                    : []),
-                ],
-                system: [
-                  {
-                    key: 'profile',
-                    label: 'Profile Card',
-                    sub: '5 Life Stats & Title',
-                    icon: <User className="w-4 h-4 text-amber-300" />,
-                    onClick: closeAnd(onOpenProfile),
-                  },
-                  ...(onOpenDailyLogin
-                    ? [{
-                        key: 'daily',
-                        label: 'Daily Rewards (7-Day)',
-                        sub: 'Login Streak Chests',
-                        badge: !dailyLoginStatus.claimedToday ? `DAY ${dailyLoginStatus.nextClaimDay}` : '✓',
-                        badgeTone: !dailyLoginStatus.claimedToday
-                          ? 'bg-rose-500 text-white border-rose-300'
-                          : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40',
-                        icon: <Sparkles className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onOpenDailyLogin),
-                      }]
-                    : []),
-                  ...(onOpenBounties
-                    ? [{
-                        key: 'bounties',
-                        label: 'Bounties Board',
-                        sub: 'Daily & Weekly Quests',
-                        badge: claimableBounties > 0 ? `${claimableBounties} READY` : undefined,
-                        badgeTone: 'bg-emerald-500 text-slate-950 border-emerald-200',
-                        icon: <ClipboardList className="w-4 h-4 text-amber-300" />,
-                        onClick: closeAnd(onOpenBounties),
-                      }]
-                    : []),
-                  ...(onOpenSeasonPass
-                    ? [{
-                        key: 'pass',
-                        label: `Season Pass (T${seasonPassInfo.tier}/20)`,
-                        sub: 'Tier Rewards',
-                        badge: claimablePass > 0 ? `${claimablePass}` : undefined,
-                        badgeTone: 'bg-emerald-500 text-slate-950 border-emerald-200',
-                        icon: <Crown className="w-4 h-4 text-purple-400" />,
-                        onClick: closeAnd(onOpenSeasonPass),
-                      }]
-                    : []),
-                  ...(onOpenAchievements
-                    ? [{
-                        key: 'achievements',
-                        label: 'Achievements',
-                        sub: 'Badges & Titles',
-                        badge: `${(player.unlockedAchievements ?? []).length}/${ACHIEVEMENT_LIST.length}`,
-                        badgeTone: 'bg-amber-500/20 text-amber-200 border-amber-400/35',
-                        icon: <Award className="w-4 h-4 text-amber-400" />,
-                        onClick: closeAnd(onOpenAchievements),
-                      }]
-                    : []),
-                  ...(onOpenPromo
-                    ? [{
-                        key: 'promo',
-                        label: 'Gift Codes & Invite',
-                        sub: 'Redeem Free Rewards',
-                        badge: 'FREE',
-                        badgeTone: 'bg-rose-500/25 text-rose-200 border-rose-400/40',
-                        icon: <Gift className="w-4 h-4 text-rose-400" />,
-                        onClick: closeAnd(onOpenPromo),
-                      }]
-                    : []),
-                  {
-                    key: 'account',
-                    label: authUsername ? `Account (${authUsername})` : 'Login / Cloud Save',
-                    sub: authUsername ? (saveStatus === 'saving' ? 'Saving...' : '☁ Cloud Synced') : 'Sync Progress',
-                    icon: authUsername ? <Cloud className="w-4 h-4 text-emerald-400" /> : <LogIn className="w-4 h-4 text-amber-300" />,
-                    onClick: closeAnd(onOpenAuth),
-                  },
-                  {
-                    key: 'city',
-                    label: `City Server (${cityLabel})`,
-                    sub: 'Switch Region',
-                    icon: <Globe2 className="w-4 h-4 text-sky-400" />,
-                    onClick: closeAnd(onOpenServerCity),
-                  },
-                  {
-                    key: 'settings',
-                    label: 'Audio & Atmosphere',
-                    sub: 'BGM, SFX, VFX & Seasons',
-                    icon: audioSettings.muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />,
-                    onClick: closeAnd(() => setSettingsModalOpen(true)),
-                  },
-                  ...(onOpenPatchNotes
-                    ? [{
-                        key: 'notes',
-                        label: 'Patch Notes',
-                        sub: 'Latest Updates',
-                        icon: <BookOpen className="w-4 h-4 text-amber-300" />,
-                        onClick: closeAnd(onOpenPatchNotes),
-                      }]
-                    : []),
-                  ...(onOpenFeedback
-                    ? [{
-                        key: 'feedback',
-                        label: 'Feedback & Bug Report',
-                        sub: 'Send to GM Team',
-                        icon: <Sparkles className="w-4 h-4 text-rose-400" />,
-                        onClick: closeAnd(onOpenFeedback),
-                      }]
-                    : []),
-                  {
-                    key: 'balance',
-                    label: 'Balance Math Test',
-                    sub: 'Live Combat Formulas',
-                    icon: <Swords className="w-4 h-4 text-purple-400" />,
-                    onClick: closeAnd(() => setBalanceModalOpen(true)),
-                  },
-                ],
-              };
-
-              const activeTiles = tilesByCat[menuCategory];
-              return (
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="absolute left-0 top-12 w-[min(94vw,430px)] angkor-drawer rounded-2xl overflow-hidden z-40"
-                >
-                  {/* Gold Accent Header */}
-                  <div className="h-0.5 w-full bg-gradient-to-r from-amber-600 via-yellow-300 to-amber-600" />
-                  <div className="px-3 py-2 flex items-center justify-between border-b border-amber-400/20 bg-slate-950/60">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-display font-bold text-xs text-amber-300 truncate">
-                        ✦ ភូមិខ្ញុំ · {player.name}
+              {/* Hero Identity + 3 Bars (Damage-Lag HP, Energy/Stamina, Slim XP) */}
+              <div className="flex-1 min-w-0 space-y-1">
+                <div className="flex items-center justify-between gap-1">
+                  <div className="flex items-center gap-1 min-w-0">
+                    {player.kromTag && (
+                      <span className="hidden sm:inline-block px-1 py-0.2 rounded bg-[#d4af37]/20 border border-[#d4af37]/50 text-[#f7dc84] font-mono font-bold text-[9px] shrink-0">
+                        [{player.kromTag}]
                       </span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/35 text-[9px] font-mono text-amber-200">
-                        Lv.{player.level}
+                    )}
+                    <span className="font-display font-bold text-[11px] sm:text-xs text-[#faf5e8] truncate max-w-[96px] sm:max-w-[145px]">
+                      {player.name}
+                    </span>
+                  </div>
+                  {isVipActive && (
+                    <span className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.2 rounded-full bg-gradient-to-r from-[#d4af37] to-[#f7dc84] text-[#16110e] font-display font-black text-[8px] shrink-0">
+                      <Crown className="w-2.5 h-2.5" /> VIP
+                    </span>
+                  )}
+                </div>
+
+                {/* Animated Crimson HP Bar with Smooth 350ms White/Amber Damage-Lag Trail */}
+                <div className="relative h-3.5 sm:h-4 rounded-full bg-[#0d0907]/90 border border-[#d4af37]/40 overflow-hidden shadow-inner">
+                  {/* Damage-Lag Trail */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber-200 via-yellow-100 to-white transition-all duration-[350ms] ease-out"
+                    style={{ width: `${lagHpPct}%` }}
+                  />
+                  {/* Deep Crimson Current HP Fill */}
+                  <div
+                    className="absolute inset-y-0 left-0 bg-gradient-to-r from-[#7f1d1d] via-[#dc2626] to-[#ef4444] transition-all duration-150"
+                    style={{ width: `${hpPct}%` }}
+                  />
+                  <div className="relative z-10 h-full px-1.5 sm:px-2 flex items-center justify-between text-[9px] sm:text-[10px] font-mono font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] angkor-tabular">
+                    <span className="inline-flex items-center gap-0.5">
+                      <Heart className="w-2.5 h-2.5 text-rose-200 fill-rose-300" />
+                    </span>
+                    <span>
+                      {Math.min(player.hp, effectiveMaxHp)}/{effectiveMaxHp}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Energy / Stamina Bar (Emerald-Gold) + Slim XP Progress Bar */}
+                {!compactHud && (
+                  <div className="space-y-1">
+                    <div className="relative h-2 rounded-full bg-[#0d0907]/90 border border-emerald-400/35 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-emerald-600 via-emerald-400 to-[#f7dc84] transition-all duration-300"
+                        style={{ width: `${energyPct}%` }}
+                      />
+                    </div>
+                    <div
+                      className="relative h-1.5 rounded-full bg-[#0d0907]/90 border border-[#d4af37]/30 overflow-hidden"
+                      title={`XP: ${player.xp % xpForNext} / ${xpForNext}`}
+                    >
+                      <div
+                        className="h-full bg-gradient-to-r from-[#b8861e] via-[#d4af37] to-[#f7dc84] transition-all duration-300"
+                        style={{ width: `${xpPct}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Active Buff Strip: Compact Square Buff Icons + Countdown Timers */}
+            {(activeBuffs.length > 0 || isKulenActive || isVipActive || isMonsoonLuck) && (
+              <div className="flex flex-wrap items-center gap-1 max-w-[270px]">
+                {isKulenActive && (
+                  <div
+                    title="Kulen Sacred Blessing (+10% All Skill XP & +10% Boss Defense)"
+                    className="angkor-glass px-1.5 py-1 rounded-lg flex flex-col items-center justify-center min-w-[34px] border-[#f7dc84]/60"
+                  >
+                    <span className="text-xs leading-none">🪷</span>
+                    <span className="text-[8px] font-mono font-bold text-[#f7dc84] leading-none mt-0.5 angkor-tabular">
+                      {formatCountdown((player.kulenBlessingUntil ?? 0) - now)}
+                    </span>
+                  </div>
+                )}
+                {isMonsoonLuck && (
+                  <div
+                    title="Monsoon Fishing & Farming Synergy Active"
+                    className="angkor-glass px-1.5 py-1 rounded-lg flex flex-col items-center justify-center min-w-[34px] border-sky-400/50"
+                  >
+                    <span className="text-xs leading-none">🌧️</span>
+                    <span className="text-[8px] font-mono font-bold text-sky-300 leading-none mt-0.5">
+                      LUCK
+                    </span>
+                  </div>
+                )}
+                {isVipActive && (
+                  <div
+                    title="VIP Pass Active (+6 Plots, 0% Market Tax, Portable Vault)"
+                    className="angkor-glass px-1.5 py-1 rounded-lg flex flex-col items-center justify-center min-w-[34px] border-[#d4af37]/70"
+                  >
+                    <span className="text-xs leading-none">👑</span>
+                    <span className="text-[8px] font-mono font-bold text-[#f7dc84] leading-none mt-0.5">
+                      VIP
+                    </span>
+                  </div>
+                )}
+                {activeBuffs.map((buff) => {
+                  const detail: string[] = [];
+                  if (buff.moveSpeedPct) detail.push(`+${Math.round(buff.moveSpeedPct * 100)}% SPD`);
+                  if (buff.attackPct) detail.push(`+${Math.round(buff.attackPct * 100)}% ATK`);
+                  if (buff.maxHpPct) detail.push(`+${Math.round(buff.maxHpPct * 100)}% HP`);
+                  if (buff.critChanceBonus) {
+                    detail.push(
+                      buff.snackId?.startsWith('camp_')
+                        ? `+${Math.round(buff.critChanceBonus * 100)}% LUCK`
+                        : `+${Math.round(buff.critChanceBonus * 100)}% CRIT`
+                    );
+                  }
+                  return (
+                    <div
+                      key={buff.id}
+                      title={`${buff.name}: ${detail.join(' · ')} (${formatCountdown(buff.expiresAt - now)})`}
+                      className="angkor-glass px-1.5 py-1 rounded-lg flex flex-col items-center justify-center min-w-[36px] border-emerald-400/55"
+                    >
+                      <span className="text-xs leading-none">{buff.icon}</span>
+                      <span className="text-[8px] font-mono font-bold text-emerald-300 leading-none mt-0.5 angkor-tabular">
+                        {formatCountdown(buff.expiresAt - now)}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setMenuDropdownOpen(false)}
-                      className="px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] font-bold cursor-pointer transition"
-                    >
-                      ✕
-                    </button>
-                  </div>
-
-                  {/* 5 Category Tabs */}
-                  <div className="grid grid-cols-5 gap-1 p-1.5 bg-slate-950/50 border-b border-slate-700/60">
-                    {tabs.map((t) => {
-                      const active = menuCategory === t.id;
-                      return (
-                        <button
-                          key={t.id}
-                          type="button"
-                          onClick={() => {
-                            soundManager.playSfx('click');
-                            setMenuCategory(t.id);
-                          }}
-                          className={`relative py-1.5 px-1 rounded-xl font-display font-bold text-[10px] flex flex-col items-center gap-0.5 transition cursor-pointer ${
-                            active
-                              ? 'bg-gradient-to-b from-amber-500/30 to-amber-600/15 text-amber-200 border border-amber-400/60 shadow-inner'
-                              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border border-transparent'
-                          }`}
-                        >
-                          <span className="text-sm leading-none">{t.icon}</span>
-                          <span className="truncate max-w-full">{t.label}</span>
-                          {t.alert && t.alert > 0 && (
-                            <span className="absolute -top-1 -right-0.5 min-w-3.5 h-3.5 px-1 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center">
-                              {t.alert > 9 ? '9+' : t.alert}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {/* 2-Column Visual Command Grid */}
-                  <div className="p-2 max-h-[56vh] overflow-y-auto overscroll-contain grid grid-cols-2 gap-1.5">
-                    {activeTiles.map((tile) => (
-                      <button
-                        key={tile.key}
-                        type="button"
-                        onClick={tile.onClick}
-                        className="angkor-tile p-2 rounded-xl text-left flex items-center gap-2 cursor-pointer"
-                      >
-                        <div className="w-7 h-7 rounded-lg bg-slate-950/75 border border-amber-400/25 flex items-center justify-center shrink-0">
-                          {tile.icon}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center justify-between gap-1">
-                            <span className="font-display font-bold text-[11px] text-slate-100 truncate">
-                              {tile.label}
-                            </span>
-                            {tile.badge && (
-                              <span
-                                className={`px-1 py-0.2 rounded text-[8px] font-mono font-bold border shrink-0 ${
-                                  tile.badgeTone ?? 'bg-slate-800 text-amber-200 border-slate-600'
-                                }`}
-                              >
-                                {tile.badge}
-                              </span>
-                            )}
-                          </div>
-                          {tile.sub && (
-                            <div className="text-[9px] text-slate-400 truncate">{tile.sub}</div>
-                          )}
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })()}
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* TOP-CENTER (inline only on wide 2xl+ screens so left/right buttons never clip!) */}
-          <div className="hidden 2xl:flex justify-center min-w-0 flex-1 px-2">{zonePill}</div>
+          {/* ==============================================================
+              TOP-CENTER — MINIMAL CONTEXTUAL LIVE STRIP (UNOBSTRUCTED SKY)
+              ============================================================== */}
+          <div className="hidden lg:flex justify-center min-w-0 flex-1 px-2 pt-0.5">
+            {contextualLiveStrip}
+          </div>
 
-          {/* TOP-RIGHT: Sleek Royal Angkor Utility Dock */}
-          <div className="pointer-events-auto flex items-center gap-1 sm:gap-1.5 shrink-0 relative max-w-full">
-            <button
-              id="btn-hud-audio"
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                soundManager.unlock();
-                soundManager.playSfx('click');
-                setEmoteOpen(false);
-                setAudioPopoverOpen((o) => !o);
-              }}
-              aria-expanded={audioPopoverOpen}
-              aria-label="Audio & Volume Controls"
-              title="Quick Audio Controls (Master / BGM / SFX)"
-              className={`angkor-btn p-2 rounded-xl shrink-0 cursor-pointer ${
-                audioSettings.muted || audioSettings.masterVolume <= 0.01
-                  ? 'opacity-80 ring-1 ring-rose-400'
-                  : audioPopoverOpen
-                    ? 'ring-2 ring-amber-400'
-                    : ''
-              }`}
-            >
-              {audioSettings.muted || audioSettings.masterVolume <= 0.01 ? (
-                <VolumeX className="w-4 h-4 text-rose-400" />
-              ) : (
-                <Volume2 className="w-4 h-4 text-emerald-400" />
-              )}
-            </button>
-
-            {audioPopoverOpen && (
-              <div
-                id="hud-audio-popover"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-12 w-64 angkor-drawer rounded-2xl p-3 z-40 space-y-2.5 text-xs"
+          {/* ==============================================================
+              TOP-RIGHT CORNER — CURRENCY STRIP, UTILITY ROW, MENU DRAWER & MINIMAP RADAR
+              ============================================================== */}
+          <div
+            className="pointer-events-auto flex flex-col items-end gap-1 sm:gap-1.5 shrink-0 relative"
+            style={{ transform: `scale(${hudScale})`, transformOrigin: 'top right' }}
+          >
+            {/* Row 1: Compact Currency Strip (Coins C · Gold · Diamonds +) */}
+            <div className="angkor-glass px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-xl flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-mono font-bold angkor-tabular">
+              <span className="inline-flex items-center gap-0.5 sm:gap-1 text-[#f7dc84]" title="Village Coins">
+                <Coins className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#d4af37] shrink-0" />
+                <span>{player.currencies.coins.toLocaleString()}</span>
+                <span className="text-[8px] sm:text-[9px] text-amber-200/70">C</span>
+              </span>
+              <span className="w-px h-3 bg-[#d4af37]/30" />
+              <span className="hidden sm:inline-flex items-center gap-1 text-yellow-300" title="Angkor Gold">
+                <span>🪙</span>
+                <span>{player.currencies.gold.toLocaleString()}</span>
+              </span>
+              <span className="hidden sm:inline-block w-px h-3 bg-[#d4af37]/30" />
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playSfx('click');
+                  onOpenDiamondStore();
+                }}
+                title="Open Royal Diamond Store & VIP Pass"
+                className="inline-flex items-center gap-0.5 sm:gap-1 text-sky-200 hover:text-white cursor-pointer transition active:scale-95"
               >
-                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-amber-400/20">
-                  <span className="font-display font-bold text-amber-200 flex items-center gap-1.5">
-                    {audioSettings.muted ? (
-                      <VolumeX className="w-4 h-4 text-rose-400" />
-                    ) : (
-                      <Volume2 className="w-4 h-4 text-emerald-400" />
-                    )}
-                    Quick Volume
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => soundManager.toggleMute()}
-                      className={`px-2 py-0.5 rounded-lg font-display font-bold text-[10px] border cursor-pointer ${
-                        audioSettings.muted
-                          ? 'bg-rose-600 text-white border-rose-400'
-                          : 'bg-emerald-600 text-white border-emerald-400'
-                      }`}
-                    >
-                      {audioSettings.muted ? 'Unmute' : 'Mute'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setAudioPopoverOpen(false)}
-                      className="px-1.5 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 font-bold text-[10px] text-slate-300 cursor-pointer"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                </div>
-
-                <label className="block space-y-0.5">
-                  <div className="flex justify-between font-bold text-slate-200 text-[11px]">
-                    <span>🔊 Master</span>
-                    <span className="font-mono text-amber-300">{Math.round(audioSettings.masterVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="slider-hud-master"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(audioSettings.masterVolume * 100)}
-                    onChange={(e) => soundManager.setMasterVolume(Number(e.target.value) / 100)}
-                    className="w-full accent-sky-400 cursor-pointer"
-                  />
-                </label>
-
-                <label className="block space-y-0.5">
-                  <div className="flex justify-between font-bold text-slate-200 text-[11px]">
-                    <span>🎵 Music (BGM)</span>
-                    <span className="font-mono text-amber-300">{Math.round(audioSettings.bgmVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="slider-hud-bgm"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(audioSettings.bgmVolume * 100)}
-                    onChange={(e) => soundManager.setBgmVolume(Number(e.target.value) / 100)}
-                    className="w-full accent-amber-400 cursor-pointer"
-                  />
-                </label>
-
-                <label className="block space-y-0.5">
-                  <div className="flex justify-between font-bold text-slate-200 text-[11px]">
-                    <span>✨ Effects (SFX)</span>
-                    <span className="font-mono text-amber-300">{Math.round(audioSettings.sfxVolume * 100)}%</span>
-                  </div>
-                  <input
-                    id="slider-hud-sfx"
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={Math.round(audioSettings.sfxVolume * 100)}
-                    onChange={(e) => {
-                      soundManager.setSfxVolume(Number(e.target.value) / 100);
-                    }}
-                    onMouseUp={() => soundManager.playSfx('click')}
-                    className="w-full accent-emerald-400 cursor-pointer"
-                  />
-                </label>
-
+                <Gem className="w-3 h-3 text-sky-400 shrink-0" />
+                <span>{player.currencies.diamonds.toLocaleString()}</span>
+                <span className="w-3.5 h-3.5 sm:w-4 sm:h-4 rounded-full bg-gradient-to-b from-sky-300 to-sky-500 text-[#16110e] text-[9px] sm:text-[10px] leading-none flex items-center justify-center font-black shadow-[0_0_8px_rgba(56,189,248,0.65)]">
+                  +
+                </span>
+              </button>
+              {isVipActive && onOpenPortableBank && (
                 <button
                   type="button"
                   onClick={() => {
                     soundManager.playSfx('click');
-                    setAudioPopoverOpen(false);
-                    setSettingsModalOpen(true);
+                    onOpenPortableBank();
                   }}
-                  className="w-full py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 font-display font-bold text-[10px] cursor-pointer transition"
+                  title="VIP Portable Bank Vault"
+                  className="px-1.5 py-0.5 rounded-lg bg-emerald-500/25 hover:bg-emerald-500/40 border border-emerald-400/50 text-emerald-200 font-display text-[9px] cursor-pointer"
                 >
-                  Open Full Audio &amp; Weather Settings →
+                  🏦
                 </button>
-              </div>
-            )}
+              )}
+            </div>
 
-            <button
-              id="btn-emote-wheel"
-              type="button"
-              onClick={() => {
-                soundManager.playSfx('click');
-                if (onOpenEmoteWheel) {
-                  onOpenEmoteWheel();
-                } else {
-                  setEmoteOpen((o) => !o);
-                }
-              }}
-              aria-label="Khmer Emote & Dance Wheel (Z)"
-              title="Open Khmer Emote & Dance Wheel (Z)"
-              className="angkor-btn p-2 rounded-xl shrink-0 cursor-pointer flex items-center gap-1"
-            >
-              <span className="text-xs leading-none">🪷</span>
-              <Smile className="w-3.5 h-3.5 text-pink-300" />
-            </button>
-
-            {onTogglePhotoMode && (
+            {/* Row 2: Tight Utility Icon Row (Volume · Photo F9 · Journal J · Map M · Chat · Touch · Fullscreen · MENU) */}
+            <div className="flex items-center gap-1 relative">
               <button
-                id="btn-photo-mode"
+                id="btn-hud-audio"
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={(e) => {
                   e.stopPropagation();
+                  soundManager.unlock();
                   soundManager.playSfx('click');
-                  onTogglePhotoMode();
+                  setEmoteOpen(false);
+                  setMenuDropdownOpen(false);
+                  setAudioPopoverOpen((o) => !o);
                 }}
-                aria-label="Toggle Photo & Trailer Mode (F9)"
-                title="Clean Photo & Trailer Recording Mode (F9)"
-                className="angkor-btn p-2 rounded-xl shrink-0 cursor-pointer"
+                aria-expanded={audioPopoverOpen}
+                aria-label="Audio & Volume Controls"
+                title="Quick Volume Popover"
+                className={`angkor-glass-btn p-1 sm:p-1.5 rounded-xl shrink-0 cursor-pointer ${
+                  audioSettings.muted || audioSettings.masterVolume <= 0.01
+                    ? 'opacity-80 ring-1 ring-rose-400'
+                    : audioPopoverOpen
+                      ? 'ring-2 ring-[#f7dc84]'
+                      : ''
+                }`}
               >
-                <Camera className="w-4 h-4 text-amber-300 shrink-0" />
+                {audioSettings.muted || audioSettings.masterVolume <= 0.01 ? (
+                  <VolumeX className="w-3.5 h-3.5 text-rose-400" />
+                ) : (
+                  <Volume2 className="w-3.5 h-3.5 text-emerald-400" />
+                )}
               </button>
-            )}
 
-            <button
-              id="btn-fullscreen"
-              type="button"
-              aria-pressed={isFullscreen}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                void toggleFullscreen();
-              }}
-              aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-              title={isFullscreen ? 'Exit Fullscreen Mode' : 'Enter Fullscreen Mode (Best for Mobile)'}
-              className={`angkor-btn p-2 rounded-xl shrink-0 cursor-pointer ${
-                isFullscreen ? 'ring-2 ring-sky-400 border-sky-300 text-sky-300' : ''
-              }`}
-            >
-              {isFullscreen ? (
-                <Minimize2 className="w-4 h-4 shrink-0" />
-              ) : (
-                <Maximize2 className="w-4 h-4 shrink-0" />
+              {onTogglePhotoMode && (
+                <button
+                  id="btn-photo-mode"
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    soundManager.playSfx('click');
+                    onTogglePhotoMode();
+                  }}
+                  aria-label="Toggle Photo Mode (F9)"
+                  title="Clean Photo Mode (F9)"
+                  className="hidden sm:inline-flex angkor-glass-btn p-1.5 rounded-xl shrink-0 cursor-pointer"
+                >
+                  <Camera className="w-3.5 h-3.5 text-[#f7dc84]" />
+                </button>
               )}
-            </button>
 
-            <button
-              id="btn-touch-ui"
-              type="button"
-              data-touch-ui={touchUiEnabled ? 'on' : 'off'}
-              aria-pressed={touchUiEnabled}
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleTouchUi();
-              }}
-              className={`angkor-btn px-2.5 py-1.5 rounded-xl font-display font-bold text-xs flex items-center gap-1 shrink-0 cursor-pointer ${
-                touchUiEnabled ? 'ring-2 ring-emerald-400 border-emerald-300 text-emerald-300' : ''
-              }`}
-              title="Preview Mobile Touch Controls on Desktop"
-            >
-              <Gamepad2 className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline whitespace-nowrap">
-                {touchUiEnabled ? 'Touch ON' : 'Touch'}
-              </span>
-            </button>
+              {onOpenExplorerJournal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.playSfx('click');
+                    onOpenExplorerJournal();
+                  }}
+                  aria-label="Explorer's Journal (J)"
+                  title="24-Boss Explorer's Journal (J)"
+                  className="hidden sm:inline-flex angkor-glass-btn px-2 py-1.5 rounded-xl font-mono font-bold text-[10px] items-center gap-1 shrink-0 cursor-pointer angkor-tabular"
+                >
+                  <BookOpen className="w-3.5 h-3.5 text-rose-400" />
+                  <span className="text-rose-200">
+                    {(player.discoveredBosses?.length ?? 1)}/24
+                  </span>
+                </button>
+              )}
 
-            {emoteOpen && (
-              <div className="absolute right-0 top-12 angkor-drawer p-1.5 rounded-2xl flex gap-1.5 z-30">
-                {EMOTES.map((emoji) => (
+              <button
+                type="button"
+                onClick={onOpenWorldMap}
+                aria-label="World Map (M)"
+                title="World Map & Pylons (M)"
+                className="angkor-glass-btn p-1 sm:p-1.5 rounded-xl shrink-0 cursor-pointer"
+              >
+                <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
+              </button>
+
+              <button
+                type="button"
+                onClick={onToggleChat}
+                aria-label="Toggle Chat"
+                title="Toggle Smart Chat"
+                className={`angkor-glass-btn p-1 sm:p-1.5 rounded-xl shrink-0 cursor-pointer ${
+                  chatOpen ? 'border-[#f7dc84]' : 'opacity-75'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5 text-sky-300" />
+              </button>
+
+              <button
+                id="btn-touch-ui"
+                type="button"
+                data-touch-ui={touchUiEnabled ? 'on' : 'off'}
+                aria-pressed={touchUiEnabled}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleTouchUi();
+                }}
+                className={`hidden sm:inline-flex angkor-glass-btn p-1.5 rounded-xl shrink-0 cursor-pointer ${
+                  touchUiEnabled ? 'ring-2 ring-emerald-400 text-emerald-300' : ''
+                }`}
+                title="Toggle Mobile Touch Controls"
+              >
+                <Gamepad2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                id="btn-fullscreen"
+                type="button"
+                aria-pressed={isFullscreen}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void toggleFullscreen();
+                }}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                title="Toggle Fullscreen"
+                className="hidden sm:inline-flex angkor-glass-btn p-1.5 rounded-xl shrink-0 cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-3.5 h-3.5" />
+                ) : (
+                  <Maximize2 className="w-3.5 h-3.5" />
+                )}
+              </button>
+
+              {/* Golden MENU CTA with Live Red Unclaimed Alert Dot */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playSfx('click');
+                  setAudioPopoverOpen(false);
+                  setMenuDropdownOpen((o) => !o);
+                }}
+                className="angkor-gold-cta relative px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl font-display font-black text-[11px] sm:text-xs flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Menu className="w-3.5 h-3.5 shrink-0" />
+                <span>MENU</span>
+                {totalMenuAlerts > 0 && (
+                  <span
+                    title={`${totalMenuAlerts} unclaimed reward(s) or alert(s)`}
+                    className="absolute -top-1.5 -right-1.5 min-w-4 h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-bold flex items-center justify-center border border-[#16110e] shadow animate-pulse angkor-tabular"
+                  >
+                    {totalMenuAlerts > 9 ? '9+' : totalMenuAlerts}
+                  </span>
+                )}
+              </button>
+
+              {/* Volume Quick Popover (Anchored Right) */}
+              {audioPopoverOpen && (
+                <div
+                  id="hud-audio-popover"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute right-0 top-10 w-64 angkor-glass-solid rounded-2xl p-3 z-50 space-y-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#d4af37]/25">
+                    <span className="font-display font-bold text-[#f7dc84] flex items-center gap-1.5">
+                      {audioSettings.muted ? (
+                        <VolumeX className="w-4 h-4 text-rose-400" />
+                      ) : (
+                        <Volume2 className="w-4 h-4 text-emerald-400" />
+                      )}
+                      Quick Volume
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => soundManager.toggleMute()}
+                        className={`px-2 py-0.5 rounded-lg font-display font-bold text-[10px] border cursor-pointer ${
+                          audioSettings.muted
+                            ? 'bg-rose-600 text-white border-rose-400'
+                            : 'bg-emerald-600 text-white border-emerald-400'
+                        }`}
+                      >
+                        {audioSettings.muted ? 'Unmute' : 'Mute'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAudioPopoverOpen(false)}
+                        className="px-1.5 py-0.5 rounded-lg bg-[#2a2019] hover:bg-rose-600 font-bold text-[10px] text-amber-100 cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+
+                  <label className="block space-y-0.5">
+                    <div className="flex justify-between font-bold text-amber-100 text-[11px] angkor-tabular">
+                      <span>🔊 Master</span>
+                      <span className="font-mono text-[#f7dc84]">{Math.round(audioSettings.masterVolume * 100)}%</span>
+                    </div>
+                    <input
+                      id="slider-hud-master"
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioSettings.masterVolume * 100)}
+                      onChange={(e) => soundManager.setMasterVolume(Number(e.target.value) / 100)}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="block space-y-0.5">
+                    <div className="flex justify-between font-bold text-amber-100 text-[11px] angkor-tabular">
+                      <span>🎵 Music (BGM)</span>
+                      <span className="font-mono text-[#f7dc84]">{Math.round(audioSettings.bgmVolume * 100)}%</span>
+                    </div>
+                    <input
+                      id="slider-hud-bgm"
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioSettings.bgmVolume * 100)}
+                      onChange={(e) => soundManager.setBgmVolume(Number(e.target.value) / 100)}
+                      className="w-full accent-amber-400 cursor-pointer"
+                    />
+                  </label>
+
+                  <label className="block space-y-0.5">
+                    <div className="flex justify-between font-bold text-amber-100 text-[11px] angkor-tabular">
+                      <span>✨ Effects (SFX)</span>
+                      <span className="font-mono text-[#f7dc84]">{Math.round(audioSettings.sfxVolume * 100)}%</span>
+                    </div>
+                    <input
+                      id="slider-hud-sfx"
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(audioSettings.sfxVolume * 100)}
+                      onChange={(e) => soundManager.setSfxVolume(Number(e.target.value) / 100)}
+                      onMouseUp={() => soundManager.playSfx('click')}
+                      className="w-full accent-emerald-400 cursor-pointer"
+                    />
+                  </label>
+
                   <button
-                    key={emoji}
                     type="button"
                     onClick={() => {
-                      EventBus.emit('player:emote', { emoji });
-                      setEmoteOpen(false);
+                      soundManager.playSfx('click');
+                      setAudioPopoverOpen(false);
+                      setSettingsModalOpen(true);
                     }}
-                    className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-amber-500/30 border border-amber-400/35 flex items-center justify-center text-lg transition cursor-pointer"
+                    className="w-full py-1.5 rounded-lg bg-[#d4af37]/20 hover:bg-[#d4af37]/35 border border-[#d4af37]/45 text-[#f7dc84] font-display font-bold text-[10px] cursor-pointer transition"
                   >
-                    {emoji}
+                    HUD Scale, Audio &amp; Weather Settings →
                   </button>
-                ))}
-              </div>
-            )}
+                </div>
+              )}
+
+              {/* CATEGORIZED 5-TAB ANGKOR GLASS COMMAND DRAWER (Anchored Right) */}
+              {menuDropdownOpen && (() => {
+                const closeAnd = (fn?: () => void) => () => {
+                  soundManager.playSfx('click');
+                  setMenuDropdownOpen(false);
+                  fn?.();
+                };
+                const tabs: Array<{
+                  id: 'adventure' | 'craft' | 'trade' | 'culture' | 'system';
+                  label: string;
+                  icon: string;
+                  alert?: number;
+                }> = [
+                  { id: 'adventure', label: 'Adventure', icon: '⚔️', alert: unspentSkillPoints > 0 ? unspentSkillPoints : undefined },
+                  { id: 'craft', label: 'Village', icon: '🌾' },
+                  { id: 'trade', label: 'Economy', icon: '🪙', alert: unclaimedMailCount > 0 ? unclaimedMailCount : undefined },
+                  { id: 'culture', label: 'Social', icon: '🏮', alert: inboxCount > 0 ? inboxCount : undefined },
+                  { id: 'system', label: 'Rewards', icon: '🎁', alert: claimableBounties + (dailyLoginStatus.claimedToday ? 0 : 1) + claimablePass || undefined },
+                ];
+                type MenuTile = {
+                  key: string;
+                  label: string;
+                  sub?: string;
+                  badge?: string;
+                  badgeTone?: string;
+                  icon: React.ReactNode;
+                  onClick: () => void;
+                };
+                const tilesByCat: Record<typeof menuCategory, MenuTile[]> = {
+                  adventure: [
+                    ...(onOpenExplorerJournal
+                      ? [{
+                          key: 'journal',
+                          label: "Explorer's Journal (J)",
+                          sub: '24 Bosses & Hunts',
+                          badge: `${player.discoveredBosses?.length ?? 1}/24`,
+                          badgeTone: 'bg-rose-500/25 text-rose-200 border-rose-400/40',
+                          icon: <BookOpen className="w-4 h-4 text-rose-400" />,
+                          onClick: closeAnd(onOpenExplorerJournal),
+                        }]
+                      : []),
+                    {
+                      key: 'worldmap',
+                      label: 'World Map (M)',
+                      sub: 'Biomes & Pylons',
+                      icon: <MapIcon className="w-4 h-4 text-emerald-400" />,
+                      onClick: closeAnd(onOpenWorldMap),
+                    },
+                    {
+                      key: 'skills',
+                      label: 'Skills & Talents (K)',
+                      sub: 'Class & Life Trees',
+                      badge: unspentSkillPoints > 0 ? `${unspentSkillPoints} PT` : undefined,
+                      badgeTone: 'bg-emerald-500/30 text-emerald-200 border-emerald-400/50',
+                      icon: <Award className="w-4 h-4 text-amber-400" />,
+                      onClick: closeAnd(onOpenSkills),
+                    },
+                    ...(onOpenPagodaTower
+                      ? [{
+                          key: 'tower',
+                          label: 'Pagoda Tower (50F)',
+                          sub: 'Endless Gauntlet',
+                          badge: `F${player.highestTowerFloor ?? 0}`,
+                          badgeTone: 'bg-purple-500/25 text-purple-200 border-purple-400/40',
+                          icon: <Swords className="w-4 h-4 text-purple-400" />,
+                          onClick: closeAnd(onOpenPagodaTower),
+                        }]
+                      : []),
+                    ...(onOpenArena
+                      ? [{
+                          key: 'arena',
+                          label: 'Kun Khmer 1v1 Ring',
+                          sub: 'Ranked PvP Spar',
+                          badge: `${player.pvpElo ?? 1200}`,
+                          badgeTone: 'bg-red-500/25 text-red-200 border-red-400/40',
+                          icon: <Swords className="w-4 h-4 text-red-400" />,
+                          onClick: closeAnd(onOpenArena),
+                        }]
+                      : []),
+                    ...(onOpenMuseum
+                      ? [{
+                          key: 'museum',
+                          label: 'Angkor Relic Museum',
+                          sub: 'Ancient Donations',
+                          badge: `${(player.museumDonations ?? []).length}/12`,
+                          badgeTone: 'bg-teal-500/25 text-teal-200 border-teal-400/40',
+                          icon: <BookOpen className="w-4 h-4 text-teal-400" />,
+                          onClick: closeAnd(onOpenMuseum),
+                        }]
+                      : []),
+                    {
+                      key: 'bestiary',
+                      label: 'Bestiary & Boss Log',
+                      sub: 'Loot & Lore Index',
+                      icon: <BookOpen className="w-4 h-4 text-amber-300" />,
+                      onClick: closeAnd(onOpenBestiary),
+                    },
+                    ...(onOpenTreasureMap
+                      ? [{
+                          key: 'treasure',
+                          label: 'Torn Treasure Map',
+                          sub: 'Buried Relics',
+                          badge: player.activeTreasureMap ? 'ACTIVE' : undefined,
+                          badgeTone: 'bg-amber-500/30 text-amber-200 border-amber-300/50',
+                          icon: <MapIcon className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onOpenTreasureMap),
+                        }]
+                      : []),
+                  ],
+                  craft: [
+                    ...(onOpenArtisanWorkshop
+                      ? [{
+                          key: 'artisan',
+                          label: 'Khmer Artisan Workshops',
+                          sub: 'Pottery · Loom · Churn',
+                          badge: `${(player.ownedArtisanStations ?? []).length}/3`,
+                          badgeTone: 'bg-orange-500/25 text-orange-200 border-orange-400/40',
+                          icon: <Sparkles className="w-4 h-4 text-orange-400" />,
+                          onClick: closeAnd(onOpenArtisanWorkshop),
+                        }]
+                      : []),
+                    {
+                      key: 'farm',
+                      label: 'Farm & Livestock',
+                      sub: 'Crops, Cows & Hens',
+                      icon: <Sprout className="w-4 h-4 text-lime-400" />,
+                      onClick: closeAnd(onOpenFarmModal),
+                    },
+                    {
+                      key: 'reforge',
+                      label: 'Reforge, Shimmer & ATM',
+                      sub: 'Blacksmith & Bank',
+                      icon: <Hammer className="w-4 h-4 text-amber-400" />,
+                      onClick: closeAnd(onOpenReforge),
+                    },
+                    ...(onOpenAwakening
+                      ? [{
+                          key: 'awaken',
+                          label: 'Awaken Weapon Forge',
+                          sub: 'Mythic Ascensions',
+                          badge: `${(player.awakenedWeapons ?? []).length}/5`,
+                          badgeTone: 'bg-cyan-500/25 text-cyan-200 border-cyan-400/40',
+                          icon: <Sparkles className="w-4 h-4 text-cyan-400" />,
+                          onClick: closeAnd(onOpenAwakening),
+                        }]
+                      : []),
+                    {
+                      key: 'wardrobe',
+                      label: 'Hair & Look Mirror',
+                      sub: 'Appearance & Vanity',
+                      icon: <Sparkles className="w-4 h-4 text-pink-400" />,
+                      onClick: closeAnd(onOpenWardrobe),
+                    },
+                    ...(onOpenDyeStudio
+                      ? [{
+                          key: 'dye',
+                          label: 'Outfit Dye Studio',
+                          sub: 'Krama & Silk Tints',
+                          icon: <span className="text-sm leading-none">🎨</span>,
+                          onClick: closeAnd(onOpenDyeStudio),
+                        }]
+                      : []),
+                    {
+                      key: 'inventory',
+                      label: 'Inventory (I / B)',
+                      sub: 'Gear & Storage Bag',
+                      icon: <Backpack className="w-4 h-4 text-emerald-400" />,
+                      onClick: closeAnd(onOpenInventory),
+                    },
+                    ...(onOpenTukTukCart
+                      ? [{
+                          key: 'tuktukcart',
+                          label: 'Tuk-Tuk Food Cart',
+                          sub: 'Sell Hot Buffs',
+                          icon: <Store className="w-4 h-4 text-orange-400" />,
+                          onClick: closeAnd(onOpenTukTukCart),
+                        }]
+                      : []),
+                  ],
+                  trade: [
+                    {
+                      key: 'market',
+                      label: 'Village Market',
+                      sub: isVipActive ? '👑 0% VIP Tax' : '5% Market Tax',
+                      icon: <Store className="w-4 h-4 text-amber-400" />,
+                      onClick: closeAnd(onOpenMarket),
+                    },
+                    ...(onOpenFloatingMarket
+                      ? [{
+                          key: 'floating',
+                          label: 'Floating River Market',
+                          sub: 'Regional Cargo Trade',
+                          badge: 'TRADE',
+                          badgeTone: 'bg-teal-500/25 text-teal-200 border-teal-400/40',
+                          icon: <Store className="w-4 h-4 text-teal-400" />,
+                          onClick: closeAnd(onOpenFloatingMarket),
+                        }]
+                      : []),
+                    ...(onOpenAuctionHouse
+                      ? [{
+                          key: 'auction',
+                          label: 'Auction House',
+                          sub: 'Rare+ Player Bids',
+                          badge: 'BID',
+                          badgeTone: 'bg-amber-500/25 text-amber-200 border-amber-400/40',
+                          icon: <Sparkles className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onOpenAuctionHouse),
+                        }]
+                      : []),
+                    ...(onStartDeliveryRun
+                      ? [{
+                          key: 'delivery',
+                          label: 'Express Delivery Job',
+                          sub: 'Timed Tuk-Tuk Run',
+                          badge: '90s',
+                          badgeTone: 'bg-orange-500/25 text-orange-200 border-orange-400/40',
+                          icon: <Zap className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onStartDeliveryRun),
+                        }]
+                      : []),
+                    ...(onOpenMailbox
+                      ? [{
+                          key: 'mailbox',
+                          label: 'Mailbox & Trade Log',
+                          sub: 'Auction Payouts',
+                          badge: unclaimedMailCount > 0 ? `${unclaimedMailCount}` : undefined,
+                          badgeTone: 'bg-rose-500 text-white border-rose-300',
+                          icon: <Mail className="w-4 h-4 text-sky-400" />,
+                          onClick: closeAnd(onOpenMailbox),
+                        }]
+                      : []),
+                    {
+                      key: 'diamonds',
+                      label: 'Diamond Store & VIP',
+                      sub: 'Mounts, Wings & Pass',
+                      icon: <Gem className="w-4 h-4 text-sky-400" />,
+                      onClick: closeAnd(onOpenDiamondStore),
+                    },
+                    ...(onOpenReliquary
+                      ? [{
+                          key: 'reliquary',
+                          label: 'Mystery Reliquary',
+                          sub: 'Ancient Loot Keys',
+                          badge: `🗝️ ${player.reliquaryKeys ?? 0}`,
+                          badgeTone: 'bg-amber-500/25 text-amber-200 border-amber-400/40',
+                          icon: <Gem className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onOpenReliquary),
+                        }]
+                      : []),
+                  ],
+                  culture: [
+                    {
+                      key: 'friends',
+                      label: 'Friends & Inbox',
+                      sub: 'Co-op & Whispers',
+                      badge: inboxCount > 0 ? `${inboxCount}` : undefined,
+                      badgeTone: 'bg-rose-500 text-white border-rose-300',
+                      icon: <Users className="w-4 h-4 text-sky-400" />,
+                      onClick: closeAnd(onOpenFriends),
+                    },
+                    ...(onOpenKrom
+                      ? [{
+                          key: 'krom',
+                          label: 'Krom (Guild / Clan)',
+                          sub: player.kromTag ? `[${player.kromTag}] Hall` : 'Join or Create',
+                          icon: <Crown className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onOpenKrom),
+                        }]
+                      : []),
+                    ...(onOpenKromWar
+                      ? [{
+                          key: 'kromwar',
+                          label: 'Krom Territory Wars',
+                          sub: 'Weekly Map Control',
+                          icon: <Swords className="w-4 h-4 text-rose-400" />,
+                          onClick: closeAnd(onOpenKromWar),
+                        }]
+                      : []),
+                    ...(onOpenSbekThom
+                      ? [{
+                          key: 'sbekthom',
+                          label: 'Sbek Thom & Reamker',
+                          sub: 'Shadow Puppet Lore',
+                          badge: `${Math.min(5, player.reamkerQuestStep ?? 0)}/5`,
+                          badgeTone: 'bg-orange-500/25 text-orange-200 border-orange-400/40',
+                          icon: <Sparkles className="w-4 h-4 text-orange-400" />,
+                          onClick: closeAnd(onOpenSbekThom),
+                        }]
+                      : []),
+                    ...(onOpenFolkGames
+                      ? [{
+                          key: 'folkgames',
+                          label: 'Folk Games Courtyard',
+                          sub: 'Angkunh · K’aom · Prot',
+                          icon: <span className="text-sm leading-none">🏮</span>,
+                          onClick: closeAnd(onOpenFolkGames),
+                        }]
+                      : []),
+                    {
+                      key: 'club',
+                      label: 'Club: Bay Khom & Cards',
+                      sub: 'Tien Len · Ouk Chess',
+                      icon: <Sparkles className="w-4 h-4 text-fuchsia-400" />,
+                      onClick: closeAnd(onOpenClubGames),
+                    },
+                    ...(onOpenKiteWorkshop
+                      ? [{
+                          key: 'kite',
+                          label: 'Khleng Ek Kites',
+                          sub: 'Craft & Glide Sky',
+                          icon: <span className="text-sm leading-none">🪁</span>,
+                          onClick: closeAnd(onOpenKiteWorkshop),
+                        }]
+                      : []),
+                    ...(onOpenInstrumentJam
+                      ? [{
+                          key: 'music',
+                          label: 'Play Khmer Music',
+                          sub: '5 Live Instruments',
+                          icon: <Sparkles className="w-4 h-4 text-amber-300" />,
+                          onClick: closeAnd(onOpenInstrumentJam),
+                        }]
+                      : []),
+                    ...(onOpenPetEvolution
+                      ? [{
+                          key: 'petevo',
+                          label: 'Pet Evolution',
+                          sub: 'Feed & 3-Stage Grow',
+                          icon: <Sparkles className="w-4 h-4 text-sky-400" />,
+                          onClick: closeAnd(onOpenPetEvolution),
+                        }]
+                      : []),
+                    ...(onOpenPetRace
+                      ? [{
+                          key: 'petrace',
+                          label: 'Pet Racing Arena',
+                          sub: '6-Lane Derby',
+                          icon: <Crown className="w-4 h-4 text-emerald-400" />,
+                          onClick: closeAnd(onOpenPetRace),
+                        }]
+                      : []),
+                    ...(onOpenPartyHost
+                      ? [{
+                          key: 'party',
+                          label: 'Host Village Party',
+                          sub: 'Fireworks & Feast',
+                          icon: <Gift className="w-4 h-4 text-rose-400" />,
+                          onClick: closeAnd(onOpenPartyHost),
+                        }]
+                      : []),
+                    ...(onOpenFestival
+                      ? [{
+                          key: 'festival',
+                          label: 'Khmer Festivals',
+                          sub: 'Seasonal Events',
+                          icon: <Sparkles className="w-4 h-4 text-sky-300" />,
+                          onClick: closeAnd(onOpenFestival),
+                        }]
+                      : []),
+                    ...(onOpenRunway
+                      ? [{
+                          key: 'runway',
+                          label: 'Fashion Runway',
+                          sub: 'Weekly Style Contest',
+                          icon: <Crown className="w-4 h-4 text-pink-400" />,
+                          onClick: closeAnd(onOpenRunway),
+                        }]
+                      : []),
+                    ...(onOpenBond
+                      ? [{
+                          key: 'bond',
+                          label: 'Lotus Bond Ring',
+                          sub: player.bondPartner?.status === 'accepted' ? '💖 Bonded' : 'Partner Pact',
+                          icon: <Heart className="w-4 h-4 text-rose-400" />,
+                          onClick: closeAnd(onOpenBond),
+                        }]
+                      : []),
+                    ...(onOpenScryingMirror
+                      ? [{
+                          key: 'scry',
+                          label: 'Scrying Mirror',
+                          sub: 'Village Cheer',
+                          icon: <Globe2 className="w-4 h-4 text-cyan-400" />,
+                          onClick: closeAnd(onOpenScryingMirror),
+                        }]
+                      : []),
+                  ],
+                  system: [
+                    {
+                      key: 'profile',
+                      label: 'Profile Card',
+                      sub: '5 Life Stats & Title',
+                      icon: <User className="w-4 h-4 text-amber-300" />,
+                      onClick: closeAnd(onOpenProfile),
+                    },
+                    ...(onOpenDailyLogin
+                      ? [{
+                          key: 'daily',
+                          label: 'Daily Rewards (7-Day)',
+                          sub: 'Login Streak Chests',
+                          badge: !dailyLoginStatus.claimedToday ? `DAY ${dailyLoginStatus.nextClaimDay}` : '✓',
+                          badgeTone: !dailyLoginStatus.claimedToday
+                            ? 'bg-rose-500 text-white border-rose-300'
+                            : 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40',
+                          icon: <Sparkles className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onOpenDailyLogin),
+                        }]
+                      : []),
+                    ...(onOpenBounties
+                      ? [{
+                          key: 'bounties',
+                          label: 'Bounties Board',
+                          sub: 'Daily & Weekly Quests',
+                          badge: claimableBounties > 0 ? `${claimableBounties} READY` : undefined,
+                          badgeTone: 'bg-emerald-500 text-slate-950 border-emerald-200',
+                          icon: <ClipboardList className="w-4 h-4 text-amber-300" />,
+                          onClick: closeAnd(onOpenBounties),
+                        }]
+                      : []),
+                    ...(onOpenSeasonPass
+                      ? [{
+                          key: 'pass',
+                          label: `Season Pass (T${seasonPassInfo.tier}/20)`,
+                          sub: 'Tier Rewards',
+                          badge: claimablePass > 0 ? `${claimablePass}` : undefined,
+                          badgeTone: 'bg-emerald-500 text-slate-950 border-emerald-200',
+                          icon: <Crown className="w-4 h-4 text-purple-400" />,
+                          onClick: closeAnd(onOpenSeasonPass),
+                        }]
+                      : []),
+                    ...(onOpenAchievements
+                      ? [{
+                          key: 'achievements',
+                          label: 'Achievements',
+                          sub: 'Badges & Titles',
+                          badge: `${(player.unlockedAchievements ?? []).length}/${ACHIEVEMENT_LIST.length}`,
+                          badgeTone: 'bg-amber-500/20 text-amber-200 border-amber-400/35',
+                          icon: <Award className="w-4 h-4 text-amber-400" />,
+                          onClick: closeAnd(onOpenAchievements),
+                        }]
+                      : []),
+                    ...(onOpenPromo
+                      ? [{
+                          key: 'promo',
+                          label: 'Gift Codes & Invite',
+                          sub: 'Redeem Free Rewards',
+                          badge: 'FREE',
+                          badgeTone: 'bg-rose-500/25 text-rose-200 border-rose-400/40',
+                          icon: <Gift className="w-4 h-4 text-rose-400" />,
+                          onClick: closeAnd(onOpenPromo),
+                        }]
+                      : []),
+                    {
+                      key: 'settings',
+                      label: 'HUD, Audio & Settings',
+                      sub: 'Scale · Compact · BGM',
+                      icon: audioSettings.muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />,
+                      onClick: closeAnd(() => setSettingsModalOpen(true)),
+                    },
+                    {
+                      key: 'account',
+                      label: authUsername ? `Account (${authUsername})` : 'Login / Cloud Save',
+                      sub: authUsername ? (saveStatus === 'saving' ? 'Saving...' : '☁ Cloud Synced') : 'Sync Progress',
+                      icon: authUsername ? <Cloud className="w-4 h-4 text-emerald-400" /> : <LogIn className="w-4 h-4 text-amber-300" />,
+                      onClick: closeAnd(onOpenAuth),
+                    },
+                    {
+                      key: 'city',
+                      label: `City Server (${cityLabel})`,
+                      sub: 'Switch Region',
+                      icon: <Globe2 className="w-4 h-4 text-sky-400" />,
+                      onClick: closeAnd(onOpenServerCity),
+                    },
+                    ...(onOpenPatchNotes
+                      ? [{
+                          key: 'notes',
+                          label: 'Patch Notes',
+                          sub: 'Latest Updates',
+                          icon: <BookOpen className="w-4 h-4 text-amber-300" />,
+                          onClick: closeAnd(onOpenPatchNotes),
+                        }]
+                      : []),
+                    ...(onOpenFeedback
+                      ? [{
+                          key: 'feedback',
+                          label: 'Feedback & Bug Report',
+                          sub: 'Send to GM Team',
+                          icon: <Sparkles className="w-4 h-4 text-rose-400" />,
+                          onClick: closeAnd(onOpenFeedback),
+                        }]
+                      : []),
+                    {
+                      key: 'balance',
+                      label: 'Balance Math Test',
+                      sub: 'Live Combat Formulas',
+                      icon: <Swords className="w-4 h-4 text-purple-400" />,
+                      onClick: closeAnd(() => setBalanceModalOpen(true)),
+                    },
+                  ],
+                };
+
+                const activeTiles = tilesByCat[menuCategory];
+                return (
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="absolute right-0 top-10 w-[min(94vw,430px)] angkor-glass-solid rounded-2xl overflow-hidden z-50"
+                  >
+                    <div className="h-[2px] w-full bg-gradient-to-r from-transparent via-[#f7dc84] to-transparent" />
+                    <div className="px-3 py-2 flex items-center justify-between border-b border-[#d4af37]/25 bg-[#120d0a]/80">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-display font-bold text-xs text-[#f7dc84] truncate">
+                          ✦ ភូមិខ្ញុំ · {player.name}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-[#d4af37]/20 border border-[#d4af37]/40 text-[9px] font-mono text-[#f7dc84] angkor-tabular">
+                          Lv.{player.level}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMenuDropdownOpen(false)}
+                        className="px-2 py-0.5 rounded-lg bg-[#2a2019] hover:bg-rose-600 text-amber-100 hover:text-white text-[10px] font-bold cursor-pointer transition"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {/* 5 Category Tabs */}
+                    <div className="grid grid-cols-5 gap-1 p-1.5 bg-[#110c09]/75 border-b border-[#d4af37]/20">
+                      {tabs.map((t) => {
+                        const active = menuCategory === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              soundManager.playSfx('click');
+                              setMenuCategory(t.id);
+                            }}
+                            className={`relative py-1.5 px-1 rounded-xl font-display font-bold text-[10px] flex flex-col items-center gap-0.5 transition cursor-pointer active:scale-95 ${
+                              active
+                                ? 'bg-gradient-to-b from-[#d4af37]/30 to-[#d4af37]/10 text-[#f7dc84] border border-[#d4af37]/65 shadow-inner'
+                                : 'text-amber-100/60 hover:text-amber-100 hover:bg-[#241b15] border border-transparent'
+                            }`}
+                          >
+                            <span className="text-sm leading-none">{t.icon}</span>
+                            <span className="truncate max-w-full">{t.label}</span>
+                            {t.alert && t.alert > 0 && (
+                              <span className="absolute -top-1 -right-0.5 min-w-3.5 h-3.5 px-1 rounded-full bg-rose-500 text-white text-[8px] font-black flex items-center justify-center">
+                                {t.alert > 9 ? '9+' : t.alert}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* 2-Column Visual Command Grid */}
+                    <div className="p-2 max-h-[54vh] overflow-y-auto overscroll-contain grid grid-cols-2 gap-1.5">
+                      {activeTiles.map((tile) => (
+                        <button
+                          key={tile.key}
+                          type="button"
+                          onClick={tile.onClick}
+                          className="p-2 rounded-xl bg-[#221914]/80 hover:bg-[#2f231c] border border-[#d4af37]/20 hover:border-[#d4af37]/65 text-left flex items-center gap-2 transition duration-150 active:scale-95 cursor-pointer"
+                        >
+                          <div className="w-7 h-7 rounded-lg bg-[#120d0a] border border-[#d4af37]/30 flex items-center justify-center shrink-0">
+                            {tile.icon}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="font-display font-bold text-[11px] text-amber-50 truncate">
+                                {tile.label}
+                              </span>
+                              {tile.badge && (
+                                <span
+                                  className={`px-1 py-0.2 rounded text-[8px] font-mono font-bold border shrink-0 angkor-tabular ${
+                                    tile.badgeTone ?? 'bg-[#2a2019] text-[#f7dc84] border-[#d4af37]/40'
+                                  }`}
+                                >
+                                  {tile.badge}
+                                </span>
+                              )}
+                            </div>
+                            {tile.sub && (
+                              <div className="text-[9px] text-amber-100/55 truncate">{tile.sub}</div>
+                            )}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            {/* Row 3: Circular Minimap Radar + Map Name, Weather & Exploration % */}
+            <div className="absolute right-0 top-[62px] sm:static pointer-events-auto">
+              <MinimapRadar
+                player={player}
+                zone={zone}
+                seasonSnap={seasonSnap}
+                compact={compactHud}
+                onOpenWorldMap={onOpenWorldMap}
+                onOpenSettings={() => setSettingsModalOpen(true)}
+              />
+            </div>
           </div>
         </div>
 
-        <div className="flex 2xl:hidden justify-center w-full max-w-full">{zonePill}</div>
+        {/* Mobile/Tablet Contextual Strip (left-aligned clear of right-corner 84px Minimap Radar) */}
+        <div className="flex lg:hidden justify-start max-w-[calc(100%-106px)] sm:max-w-full sm:justify-center">
+          {contextualLiveStrip}
+        </div>
 
         {/* FARM QUICK SEED, FERTILIZER & FAST-FORWARD BAR */}
         {zone === 'farm' && (
@@ -2273,86 +2298,21 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       )}
 
-      {/* 3-SLOT QUICK-SNACK BAR & LIVE TIMED BUFF TIMERS */}
-      <div
-        className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-1.5 max-w-[96vw] ${
-          touchUiEnabled ? 'bottom-36 sm:bottom-5' : 'bottom-3'
-        }`}
-        style={{
-          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-        }}
-      >
-        {/* Active Timed Buff Pills with Live Countdown */}
-        {activeBuffs.length > 0 && (
-          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-1">
-            {activeBuffs.map((buff) => {
-              const tags: string[] = [];
-              if (buff.moveSpeedPct) tags.push(`+${Math.round(buff.moveSpeedPct * 100)}% SPD`);
-              if (buff.attackPct) tags.push(`+${Math.round(buff.attackPct * 100)}% ATK`);
-              if (buff.maxHpPct) tags.push(`+${Math.round(buff.maxHpPct * 100)}% HP`);
-              if (buff.critChanceBonus) {
-                tags.push(
-                  buff.snackId?.startsWith('camp_')
-                    ? `+${Math.round(buff.critChanceBonus * 100)}% LUCK`
-                    : `+${Math.round(buff.critChanceBonus * 100)}% CRIT`
-                );
-              }
-              if (buff.mpRegenPct) tags.push(`+${Math.round(buff.mpRegenPct * 100)}% MP`);
-              if (buff.poisonImmune) tags.push('No Poison');
-              return (
-                <div
-                  key={buff.id}
-                  className="angkor-hud-bar px-2.5 py-0.5 rounded-full flex items-center gap-1.5 text-[10px] font-display font-bold text-amber-100"
-                >
-                  <span>{buff.icon}</span>
-                  <span className="text-emerald-300">{tags.join(' ')}</span>
-                  <span className="px-1.5 py-0.2 rounded bg-slate-800/90 border border-amber-400/30 text-amber-200 font-mono text-[9px]">
-                    {formatCountdown(buff.expiresAt - now)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* 3-Slot Quick-Snack Bar ([1], [2], [3] on PC or Tap on Mobile) */}
-        <div className="pointer-events-auto angkor-hud-bar px-2.5 py-1.5 rounded-2xl flex items-center gap-2">
-          {([0, 1, 2] as const).map((slotIdx) => {
-            const snackId = player.quickSnackSlots[slotIdx];
-            const snack = snackId ? STREET_SNACKS[snackId] : null;
-            const qty = snackId ? countInventoryAnyQuality(player.inventory, snackId) : 0;
-            return (
-              <button
-                key={slotIdx}
-                type="button"
-                onClick={() => onEatQuickSlot(slotIdx)}
-                title={
-                  snack
-                    ? `[${slotIdx + 1}] ${snack.name} — ${snack.villageSummary} | ${snack.dungeonSummary}`
-                    : `Quick-Snack Slot [${slotIdx + 1}] (Assign at Num Pang Cart)`
-                }
-                className={`relative px-2.5 py-1 rounded-xl border flex items-center gap-1.5 text-left transition active:scale-95 cursor-pointer ${
-                  snack && qty > 0
-                    ? 'bg-slate-800/90 hover:bg-slate-700/90 border-amber-400/50 text-amber-100 shadow-inner'
-                    : 'bg-slate-900/70 border-slate-700/60 text-slate-500'
-                }`}
-              >
-                <span className="absolute -top-1.5 -left-1.5 w-4 h-4 rounded-md bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-mono text-[9px] font-black flex items-center justify-center border border-amber-200 shadow">
-                  {slotIdx + 1}
-                </span>
-                <span className="text-base leading-none">{snack ? snack.icon : '🍽️'}</span>
-                <div className="leading-tight hidden sm:block">
-                  <div className="font-display font-bold text-[10px] max-w-[74px] truncate">
-                    {snack ? snack.name.split(' ')[0] : 'Empty'}
-                  </div>
-                  <div className="text-[9px] font-mono text-amber-300/90">×{qty}</div>
-                </div>
-                <span className="sm:hidden font-mono font-bold text-[10px]">×{qty}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      {/* UPDATE 3.8 — SLEEK BOTTOM-CENTER 6-SLOT ACTION HOTBAR & 3 SKILL/MOBILITY COOLDOWN ORBS */}
+      <ActionHotbar
+        player={player}
+        zone={zone}
+        now={now}
+        touchUiEnabled={touchUiEnabled}
+        compact={compactHud}
+        sigSkillState={sigSkillState}
+        onEatQuickSlot={onEatQuickSlot}
+        onOpenInventory={onOpenInventory}
+        onOpenWorldMap={onOpenWorldMap}
+        onOpenArtisanWorkshop={onOpenArtisanWorkshop}
+        onToggleMount={onToggleMount}
+        onOpenEmoteWheel={onOpenEmoteWheel}
+      />
 
       {/* Balance Formula Tester Modal */}
       <NativeDialog
@@ -2443,15 +2403,65 @@ export const HUD: React.FC<HUDProps> = ({
         </div>
       </NativeDialog>
 
-      {/* Audio & 4-Season Weather Settings Modal */}
+      {/* Audio, HUD Customization & 4-Season Weather Settings Modal */}
       <NativeDialog
         open={settingsModalOpen}
         onClose={() => setSettingsModalOpen(false)}
-        title="Audio & 4-Season Atmosphere Settings"
+        title="HUD, Audio & 4-Season Atmosphere Settings"
         subtitle={`${seasonSnap.season.icon} ${seasonSnap.season.name} (${seasonSnap.season.khmerName}) · Day ${seasonSnap.dayOfSeason}/14 · ${seasonSnap.periodIcon} ${seasonSnap.timeText}`}
         maxWidthClass="w-[min(94vw,490px)]"
       >
         <div className="space-y-3.5 text-xs">
+          {/* Update 3.8: HUD Scale (85% / 100% / 115%) & Compact HUD Customization */}
+          <div className="p-3 rounded-xl bg-[#16110e] text-[#faf5e8] border border-[#d4af37]/50 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="font-display font-bold text-[#f7dc84]">
+                  ✨ Angkor Glass HUD Customization
+                </div>
+                <div className="text-[10px] text-amber-100/70">
+                  Adjust interface scale or enable Compact HUD for maximum canvas visibility.
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  soundManager.playSfx('click');
+                  toggleCompactHud();
+                }}
+                className={`px-2.5 py-1 rounded-lg font-display font-bold text-[10px] border transition active:scale-95 cursor-pointer shrink-0 ${
+                  compactHud
+                    ? 'bg-[#d4af37] text-[#16110e] border-[#f7dc84]'
+                    : 'bg-[#2a2019] text-amber-100 border-[#d4af37]/40 hover:border-[#f7dc84]'
+                }`}
+              >
+                {compactHud ? 'Compact HUD: ON' : 'Compact HUD: OFF'}
+              </button>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-amber-100">HUD Scale:</span>
+              <div className="flex items-center gap-1.5">
+                {([0.85, 1, 1.15] as const).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => {
+                      soundManager.playSfx('click');
+                      updateHudScale(sc);
+                    }}
+                    className={`px-2.5 py-1 rounded-lg font-mono font-bold text-[11px] border transition active:scale-95 cursor-pointer ${
+                      hudScale === sc
+                        ? 'bg-[#d4af37] text-[#16110e] border-[#f7dc84]'
+                        : 'bg-[#2a2019] text-amber-100/85 border-[#d4af37]/35 hover:border-[#f7dc84]'
+                    }`}
+                  >
+                    {Math.round(sc * 100)}%
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
           {/* Audio Mixer (Update 1.9 Khmer 4-Track Dynamic Soundscape) */}
           <div className="p-3 rounded-xl bg-amber-50 border border-amber-900/25 space-y-2.5">
             <div className="flex items-center justify-between gap-2">

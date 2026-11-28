@@ -3954,6 +3954,7 @@ export const App: React.FC = () => {
             playerName={player.name}
             kromTag={player.kromTag}
             isVip={isVillagePassActive(player)}
+            touchUiEnabled={touchUiEnabled}
             messages={messages}
             draftPrefill={chatDraftPrefill}
             onAddMessage={(msg) => setMessages((prev) => [...prev.slice(-39), msg])}

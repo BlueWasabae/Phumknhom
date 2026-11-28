@@ -531,7 +531,7 @@ export class BossController {
       this.hp = Math.max(0, this.hp - amount);
     }
 
-    // Stage 3: White flash + knock shudder
+    // CraftPix Mega-Boss 2-Frame Solid Hurt Silhouette Flash (Frame 1: Pure White -> Frame 2: Solid Crimson) + knock shudder
     if (this.sprite.visible) this.sprite.setTintFill(0xffffff);
     this.wormEntity?.setTintFill(0xffffff);
 
@@ -539,11 +539,18 @@ export class BossController {
     this.scene.tweens.add({
       targets: this.sprite,
       x: baseX + knockDir * (heavy ? 12 : 6),
+      scaleX: this.baseScale * (heavy ? 1.09 : 1.05),
+      scaleY: this.baseScale * (heavy ? 0.92 : 0.96),
       duration: 55,
       yoyo: true,
       ease: 'Quad.easeOut',
     });
-    this.scene.time.delayedCall(85, () => {
+    this.scene.time.delayedCall(48, () => {
+      if (!this.alive) return;
+      if (this.sprite.visible) this.sprite.setTintFill(0xf43f5e);
+      this.wormEntity?.setTintFill(0xf43f5e);
+    });
+    this.scene.time.delayedCall(104, () => {
       if (this.alive) {
         if (this.def.rig === 'DuoStormCrystalRig') this.sprite.setTint(this.duoOverdriveName ? 0xfacc15 : 0xfde047);
         else if (this.def.rig === 'SovereignYakshaRig') this.sprite.setTint(this.phase === 3 ? 0xf43f5e : 0xfca5a5);
@@ -672,6 +679,7 @@ export class BossController {
         ? 0xc084fc
         : 0xf59e0b;
     this.sprite.setTint(p2Tint);
+    vfxManager.applyGlow(this.scene, this.sprite, p2Tint, 2.8, 0.35);
     if (this.arpSpotlight) this.arpSpotlight.setFillStyle(0xf43f5e, 0.42);
     if (this.arpOuterGlow) this.arpOuterGlow.setFillStyle(0xe11d48, 0.28);
 
@@ -740,18 +748,58 @@ export class BossController {
       this.shadow,
       ...(this.wormEntity?.segments ?? []),
     ];
+
+    // CraftPix Mega-Boss 5-Frame Stepped Rising-Ember Dissolve Death Sequence!
+    for (let step = 0; step < 5; step++) {
+      this.scene.time.delayedCall(step * 95, () => {
+        if (!this.sprite?.scene) return;
+        const t = (step + 1) / 5;
+        this.sprite.setTintFill(step % 2 === 0 ? 0xf43f5e : 0xfef08a);
+        this.sprite.setAlpha(Math.max(0, 1 - t));
+        this.sprite.setScale(this.baseScale * (1 + t * 0.16), this.baseScale * (1 - t * 0.68));
+        // Emit rising golden-crimson dissolve embers per step
+        for (let e = 0; e < 5; e++) {
+          const ex = this.x + (Math.random() - 0.5) * 96;
+          const ey = this.y - 18 - Math.random() * 88;
+          const ember = this.scene.add
+            .rectangle(ex, ey, 5, 5, e % 2 === 0 ? 0xfacc15 : 0xf43f5e, 0.95)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(75);
+          this.scene.tweens.add({
+            targets: ember,
+            y: ey - Phaser.Math.Between(55, 130),
+            x: ex + Phaser.Math.Between(-26, 26),
+            alpha: 0,
+            scale: 0.2,
+            duration: 480 + e * 60,
+            ease: 'Quad.easeOut',
+            onComplete: () => ember.destroy(),
+          });
+        }
+        if (step === 4) {
+          this.sprite.setVisible(false);
+          this.shadow.setVisible(false);
+          this.wormEntity?.segments.forEach((s) => s.setVisible(false));
+          // Leave a planted golden relic sword memorial shimmer on the arena floor
+          const relicGlow = this.scene.add
+            .ellipse(this.x, this.floorY - 6, 48, 14, 0xfacc15, 0.45)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setDepth(42);
+          this.scene.tweens.add({
+            targets: relicGlow,
+            alpha: 0,
+            scaleX: 1.8,
+            duration: 1100,
+            onComplete: () => relicGlow.destroy(),
+          });
+        }
+      });
+    }
     this.scene.tweens.add({
-      targets: fadeTargets,
+      targets: fadeTargets.slice(1),
       alpha: 0,
-      scaleX: this.baseScale * 1.25,
-      scaleY: 0.2,
-      duration: 420,
+      duration: 460,
       ease: 'Quad.easeIn',
-      onComplete: () => {
-        this.sprite.setVisible(false);
-        this.shadow.setVisible(false);
-        this.wormEntity?.segments.forEach((s) => s.setVisible(false));
-      },
     });
     this.callbacks.onDefeated();
   }
