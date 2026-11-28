@@ -1474,10 +1474,12 @@ export class DungeonBossScene extends Phaser.Scene {
     if (onGround) {
       this.jumpsUsed = 1;
       this.player.body.setVelocityY(-495 * jumpMult);
+      this.player.playJumpEffect(false);
     } else if (this.jumpsUsed < 2) {
       this.jumpsUsed = 2;
       const lotusBoost = bridge.hasDoubleJump ? 1.1 : 1;
       this.player.body.setVelocityY(-460 * jumpMult * lotusBoost);
+      this.player.playJumpEffect(true);
       if (bridge.hasDoubleJump) {
         this.spawnLotusPetalBurst(this.player.x, this.player.y + 12);
         this.spawnFloatingText(this.player.x, this.player.y - 28, '🌸 Lotus Double-Jump!', '#f472b6', '13px');
@@ -1633,6 +1635,7 @@ export class DungeonBossScene extends Phaser.Scene {
       this.dashVelX = dir * 660;
       this.player.body.setVelocityX(this.dashVelX);
       this.player.body.setVelocityY(-35);
+      this.player.playDashEffect(dir);
       this.vfx.playLbokatorDashDust(this.player.x, this.player.y);
       this.player.paperDoll.flashWhite(120);
       this.spawnFloatingText(this.player.x, this.player.y - 36, '⚡ Roll Dash!', '#facc15', '14px');
@@ -1832,6 +1835,16 @@ export class DungeonBossScene extends Phaser.Scene {
     const aimAngle = aim.angle;
     this.player.facing = dir > 0 ? 'right' : 'left';
     this.player.setAimAngle(aimAngle);
+
+    if (cls === 'archer') {
+      this.player.playAttackSwing(aimAngle, 1, 'ranged');
+    } else if (cls === 'mystic') {
+      this.player.playAttackSwing(aimAngle, 1, 'magic');
+    } else if (cls === 'lbokator') {
+      this.player.playAttackSwing(aimAngle, this.lbokatorStance, 'melee');
+    } else {
+      this.player.playAttackSwing(aimAngle, (this.consecutiveMeleeHits % 3) + 1, 'melee');
+    }
 
     if (roomClient.isInCoopDungeon) {
       roomClient.sendDungeonAttack(cls, this.player.x, this.player.y, dir);
@@ -2099,6 +2112,11 @@ export class DungeonBossScene extends Phaser.Scene {
     } = {}
   ): void {
     if (!this.bossCtrl.alive) return;
+    this.player.playHitImpact(
+      this.bossCtrl.x + Phaser.Math.Between(-24, 24),
+      this.bossCtrl.y - Phaser.Math.Between(36, 92),
+      Boolean(opts.guaranteedCrit)
+    );
     if (this.player.state.activeClass === 'lbokator') {
       this.consecutiveMeleeHits = Math.min(10, this.consecutiveMeleeHits + 1);
     }

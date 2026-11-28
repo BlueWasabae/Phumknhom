@@ -6501,7 +6501,7 @@ export const App: React.FC = () => {
       />
 
       {toast && (
-        <div className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-[90vw] px-4 py-1.5 rounded-full phum-panel font-display font-bold text-xs text-center">
+        <div className="pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-40 max-w-[90vw] px-4 py-2 rounded-2xl angkor-hud-bar font-display font-bold text-xs text-amber-100 text-center">
           {toast}
         </div>
       )}

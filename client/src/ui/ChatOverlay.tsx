@@ -114,16 +114,17 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
   };
 
   return (
-    <div className="fixed left-3 bottom-3 sm:bottom-4 z-30 w-[min(88vw,350px)] phum-panel rounded-2xl overflow-hidden flex flex-col">
-      <div className="px-2.5 py-1.5 phum-wood flex items-center justify-between gap-2 text-[11px] font-display font-bold">
+    <div className="fixed left-3 bottom-3 sm:bottom-4 z-30 w-[min(88vw,350px)] angkor-drawer rounded-2xl overflow-hidden flex flex-col">
+      <div className="h-0.5 w-full bg-gradient-to-r from-amber-600 via-yellow-300 to-amber-600" />
+      <div className="px-2.5 py-1.5 bg-slate-950/75 border-b border-amber-400/20 flex items-center justify-between gap-2 text-[11px] font-display font-bold">
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => setChannel('area')}
-            className={`px-2 py-0.5 rounded-lg text-[10px] transition cursor-pointer ${
+            className={`px-2 py-0.5 rounded-lg text-[10px] border transition cursor-pointer ${
               channel === 'area'
-                ? 'bg-amber-400 text-amber-950'
-                : 'bg-amber-950/50 text-amber-200 hover:bg-amber-900'
+                ? 'bg-amber-400 text-slate-950 border-yellow-200'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:text-amber-200'
             }`}
           >
             Area Chat
@@ -131,10 +132,10 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
           <button
             type="button"
             onClick={() => setChannel('krom')}
-            className={`px-2 py-0.5 rounded-lg text-[10px] transition cursor-pointer ${
+            className={`px-2 py-0.5 rounded-lg text-[10px] border transition cursor-pointer ${
               channel === 'krom'
-                ? 'bg-amber-400 text-amber-950'
-                : 'bg-amber-950/50 text-amber-200 hover:bg-amber-900'
+                ? 'bg-amber-400 text-slate-950 border-yellow-200'
+                : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:text-amber-200'
             }`}
           >
             🛡️ Krom {kromTag ? `[${kromTag}]` : ''}
@@ -143,7 +144,7 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
         <button
           type="button"
           onClick={() => setHistoryExpanded((v) => !v)}
-          className="text-amber-100 hover:text-amber-300 cursor-pointer"
+          className="text-amber-200 hover:text-yellow-300 cursor-pointer"
           aria-label="Toggle chat history"
         >
           {historyExpanded ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
@@ -151,13 +152,13 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
       </div>
 
       {historyExpanded && (
-        <div className="max-h-32 overflow-y-auto px-3 py-2 space-y-1 text-xs bg-amber-50/75">
+        <div className="max-h-32 overflow-y-auto px-3 py-2 space-y-1 text-xs bg-slate-950/55">
           {visibleMessages.length === 0 ? (
-            <div className="text-[11px] text-amber-800/75 italic">
+            <div className="text-[11px] text-slate-400 italic">
               {channel === 'krom'
                 ? kromTag
                   ? `Krom [${kromTag}] channel ready — say hi to your guildmates!`
-                  : 'Create or join a Krom in MENU → Krom Guild to unlock Krom Chat!'
+                  : 'Create or join a Krom in MENU → Social to unlock Krom Chat!'
                 : 'Say hello to villagers in your Plaza Area!'}
             </div>
           ) : (
@@ -167,21 +168,21 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
               return (
                 <div
                   key={m.id}
-                  className={`leading-snug ${isWhisper ? 'text-purple-900 italic' : ''}`}
+                  className={`leading-snug ${isWhisper ? 'text-fuchsia-300 italic' : ''}`}
                 >
                   {m.isVip && (
-                    <span className="inline-block mr-1 px-1 py-0.2 rounded bg-gradient-to-r from-amber-500 to-yellow-400 text-amber-950 border border-amber-800/50 font-display font-bold text-[9px] align-middle">
+                    <span className="inline-block mr-1 px-1 py-0.2 rounded bg-gradient-to-r from-amber-400 to-yellow-300 text-slate-950 border border-amber-200 font-display font-bold text-[9px] align-middle">
                       👑 [VIP]
                     </span>
                   )}
                   <span
                     className={`font-bold mr-1 ${
-                      isKrom ? 'text-amber-700' : isWhisper ? 'text-purple-700' : 'text-amber-900'
+                      isKrom ? 'text-amber-300' : isWhisper ? 'text-fuchsia-300' : 'text-emerald-300'
                     }`}
                   >
                     {m.sender}:
                   </span>
-                  <span className={isWhisper ? 'text-purple-950' : 'text-amber-950'}>{m.text}</span>
+                  <span className={isWhisper ? 'text-fuchsia-100' : 'text-slate-100'}>{m.text}</span>
                 </div>
               );
             })
@@ -190,7 +191,7 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="p-2 bg-amber-100/90 border-t-2 border-amber-900/25 flex gap-1.5">
+      <form onSubmit={handleSubmit} className="p-2 bg-slate-950/80 border-t border-amber-400/20 flex gap-1.5">
         <input
           ref={inputRef}
           type="text"
@@ -204,12 +205,12 @@ export const ChatOverlay: React.FC<ChatOverlayProps> = ({
                 : 'Join a Krom to chat...'
               : 'Chat or /w <name> <msg>...'
           }
-          className="flex-1 px-2.5 py-1.5 rounded-lg bg-white border-2 border-amber-900/35 text-xs text-amber-950 placeholder:text-amber-800/50 focus:outline-none focus:border-amber-700"
+          className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
         />
         <button
           type="submit"
           aria-label="Send chat message"
-          className="phum-btn px-2.5 py-1.5 rounded-lg"
+          className="angkor-btn-gold px-2.5 py-1.5 rounded-lg cursor-pointer"
         >
           <Send className="w-3.5 h-3.5" />
         </button>

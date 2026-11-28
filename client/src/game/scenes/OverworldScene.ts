@@ -3369,8 +3369,13 @@ export class OverworldScene extends Phaser.Scene {
         ringGfx.fillCircle(cx + Math.cos(a) * 16, cy + Math.sin(a) * 10, 4.5);
       }
 
-      const fireSpr = this.add.sprite(cx, cy - 2, 'sv_campfire_16', 0).setScale(1.75).setDepth(cy);
-      if (this.anims.exists('campfire_burn')) fireSpr.play('campfire_burn');
+      const fireSpr =
+        this.textures.exists('map_fx_campfire_animated') && this.anims.exists('map_fx_campfire_animated_anim')
+          ? this.add.sprite(cx, cy - 8, 'map_fx_campfire_animated', 0).setScale(1.02).setDepth(cy).play('map_fx_campfire_animated_anim')
+          : this.add.sprite(cx, cy - 2, 'sv_campfire_16', 0).setScale(1.75).setDepth(cy);
+      if (fireSpr.texture.key === 'sv_campfire_16' && this.anims.exists('campfire_burn')) {
+        fireSpr.play('campfire_burn');
+      }
 
       const warmGlow = this.add
         .image(cx, cy - 4, 'torch_glow')

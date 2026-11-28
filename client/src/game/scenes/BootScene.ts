@@ -266,6 +266,9 @@ export class BootScene extends Phaser.Scene {
     ]) {
       this.load.image(lmKey, `/assets/khmer/landmarks/${lmKey}.png`);
     }
+    for (const propKey of ['map_prop_pottery_stump', 'map_prop_weaving_loom', 'map_prop_dairy_churn']) {
+      this.load.image(propKey, `/assets/khmer/map_props/${propKey}.png`);
+    }
     this.load.image('boss_yeak_thmor', '/assets/khmer/bosses/boss_yeak_thmor.png');
     this.load.image('boss_sdech_kongkaeb_hq', '/assets/khmer/bosses/boss_sdech_kongkaeb.png');
     this.load.image('boss_arp_prey_chrov_hq', '/assets/khmer/bosses/boss_arp_prey_chrov.png');
@@ -372,6 +375,19 @@ export class BootScene extends Phaser.Scene {
       ['boss_fx_ground_fissure', '/assets/khmer/boss_vfx/boss_fx_ground_fissure.png', 96, 64],
       ['boss_fx_windup_charge', '/assets/khmer/boss_vfx/boss_fx_windup_charge.png', 64, 64],
       ['boss_fx_dash_trail', '/assets/khmer/boss_vfx/boss_fx_dash_trail.png', 96, 48],
+      ['boss_fx_claw_swipe', '/assets/khmer/boss_vfx/boss_fx_claw_swipe.png', 96, 72],
+      ['boss_fx_leap_shockwave', '/assets/khmer/boss_vfx/boss_fx_leap_shockwave.png', 112, 48],
+      // Custom 16-bit Multi-Frame Player Sword Swing, Jump, Dash & Impact VFX Spritesheets
+      ['player_fx_sword_slash_1', '/assets/khmer/combat_vfx/player_fx_sword_slash_1.png', 80, 64],
+      ['player_fx_sword_slash_2', '/assets/khmer/combat_vfx/player_fx_sword_slash_2.png', 80, 64],
+      ['player_fx_sword_spin_3', '/assets/khmer/combat_vfx/player_fx_sword_spin_3.png', 96, 72],
+      ['player_fx_jump_dust', '/assets/khmer/combat_vfx/player_fx_jump_dust.png', 64, 32],
+      ['player_fx_double_jump_lotus', '/assets/khmer/combat_vfx/player_fx_double_jump_lotus.png', 64, 40],
+      ['player_fx_dash_burst', '/assets/khmer/combat_vfx/player_fx_dash_burst.png', 72, 48],
+      ['player_fx_hit_impact', '/assets/khmer/combat_vfx/player_fx_hit_impact.png', 56, 56],
+      ['player_fx_magic_cast', '/assets/khmer/combat_vfx/player_fx_magic_cast.png', 64, 64],
+      // Custom 16-bit Animated Map Campfire
+      ['map_fx_campfire_animated', '/assets/khmer/map_props/map_fx_campfire_animated.png', 48, 56],
       ['fx_sp_spell_poison_green', `${VFX}/super-pixel/spell_poison_green.png`, 64, 64],
       ['fx_sp_round_light_burst', `${VFX}/super-pixel/round_light_burst.png`, 72, 72],
       ['fx_sp_sparkle_blue', `${VFX}/super-pixel/sparkle_blue.png`, 32, 32],
@@ -1121,10 +1137,22 @@ export class BootScene extends Phaser.Scene {
       ['boss_fx_ground_fissure_anim', 'boss_fx_ground_fissure', 7, 20],
       ['boss_fx_windup_charge_anim', 'boss_fx_windup_charge', 6, 16],
       ['boss_fx_dash_trail_anim', 'boss_fx_dash_trail', 6, 20],
+      ['boss_fx_claw_swipe_anim', 'boss_fx_claw_swipe', 7, 24],
+      ['boss_fx_leap_shockwave_anim', 'boss_fx_leap_shockwave', 7, 20],
+      // Custom 16-bit Multi-Frame Player Sword Swing, Jump, Dash & Impact VFX Animations
+      ['player_fx_sword_slash_1_anim', 'player_fx_sword_slash_1', 7, 28],
+      ['player_fx_sword_slash_2_anim', 'player_fx_sword_slash_2', 7, 28],
+      ['player_fx_sword_spin_3_anim', 'player_fx_sword_spin_3', 8, 28],
+      ['player_fx_jump_dust_anim', 'player_fx_jump_dust', 6, 20],
+      ['player_fx_double_jump_lotus_anim', 'player_fx_double_jump_lotus', 7, 22],
+      ['player_fx_dash_burst_anim', 'player_fx_dash_burst', 6, 24],
+      ['player_fx_hit_impact_anim', 'player_fx_hit_impact', 6, 28],
+      ['player_fx_magic_cast_anim', 'player_fx_magic_cast', 7, 22],
+      ['map_fx_campfire_animated_anim', 'map_fx_campfire_animated', 6, 9],
     ];
     for (const [animKey, texKey, count, fps] of vfxAnims) {
       const frames = Array.from({ length: count }, (_, i) => i);
-      const isLoop = animKey === 'boss_fx_lightning_axe_spin_anim';
+      const isLoop = animKey === 'boss_fx_lightning_axe_spin_anim' || animKey === 'map_fx_campfire_animated_anim';
       this.safeCreateAnim(animKey, texKey, frames, fps, isLoop ? -1 : 0);
     }
   }

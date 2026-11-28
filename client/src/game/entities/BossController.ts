@@ -815,7 +815,7 @@ export class BossController {
    * plus elastic forward swing recoil on the boss body so every strike feels kinetic and alive!
    */
   private playBossSwingVfx(
-    kind: 'heavy_cleave' | 'crimson_whirl' | 'ground_fissure',
+    kind: 'heavy_cleave' | 'crimson_whirl' | 'ground_fissure' | 'claw_swipe' | 'leap_shockwave',
     x: number,
     y: number,
     dir: number,
@@ -838,14 +838,18 @@ export class BossController {
         ? 'boss_fx_heavy_cleave'
         : kind === 'crimson_whirl'
           ? 'boss_fx_crimson_whirl'
-          : 'boss_fx_ground_fissure';
+          : kind === 'claw_swipe'
+            ? 'boss_fx_claw_swipe'
+            : kind === 'leap_shockwave'
+              ? 'boss_fx_leap_shockwave'
+              : 'boss_fx_ground_fissure';
     const animKey = `${key}_anim`;
     if (this.scene.textures.exists(key) && this.scene.anims.exists(animKey)) {
       const fx = this.scene.add
         .sprite(x, y, key, 0)
         .setScale(scale)
         .setFlipX(dir < 0)
-        .setBlendMode(kind === 'ground_fissure' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
+        .setBlendMode(kind === 'ground_fissure' || kind === 'leap_shockwave' ? Phaser.BlendModes.NORMAL : Phaser.BlendModes.ADD)
         .setDepth(68);
       if (tint) fx.setTint(tint);
       fx.play(animKey);
@@ -1262,6 +1266,7 @@ export class BossController {
               ease: 'Elastic.easeOut',
             });
             this.playBossSwingVfx('ground_fissure', this.x, this.floorY - 30, dir, 0x4ade80, 1.6);
+            this.playBossSwingVfx('leap_shockwave', this.x, this.floorY - 12, dir, 0xbef264, 1.55);
             for (let b = 0; b < 9; b++) {
               const bx = this.x + (Math.random() - 0.5) * 150;
               const bub = this.scene.add

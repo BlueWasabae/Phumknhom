@@ -940,6 +940,11 @@ export class PaperDoll extends Phaser.GameObjects.Container {
   private aimAngle: number | null = null;
   private activeEmote: KhmerEmoteId | null = null;
   private activeEmoteStartedAt = 0;
+  private swingStartedAt = -9999;
+  private swingDurationMs = 240;
+  private swingComboStep = 1;
+  private doubleJumpSpinStartedAt = -9999;
+  private doubleJumpSpinDir = 1;
 
   constructor(
     scene: Phaser.Scene,
@@ -1331,6 +1336,14 @@ export class PaperDoll extends Phaser.GameObjects.Container {
     }
 
     this.bodySprite.setY(vertBob);
+    // Mid-air 360° double-jump tuck flip animation!
+    const djElapsed = time - this.doubleJumpSpinStartedAt;
+    if (djElapsed >= 0 && djElapsed < 310) {
+      const p = djElapsed / 310;
+      emoteRot += this.doubleJumpSpinDir * Math.PI * 2 * p;
+      vertBob -= Math.sin(p * Math.PI) * 5;
+      this.bodySprite.setY(vertBob);
+    }
     this.bodySprite.setRotation(emoteRot);
     this.bodySprite.setScale(emoteScaleX, emoteScaleY);
 
@@ -1414,20 +1427,66 @@ export class PaperDoll extends Phaser.GameObjects.Container {
     const isBook = curWeaponKey === 'wp_book';
     const isBow = curWeaponKey === 'wp_bow' || curWeaponKey === 'wp_bow2';
 
+    // Compute smooth 3-stage kinetic weapon swing angle (windup -> sweeping 155° slash -> recovery)
+    const swingElapsed = time - this.swingStartedAt;
+    let activeSwingRot = 0;
+    let activeSwingReach = 0;
+    let isDynamicSwinging = false;
+    if (swingElapsed >= 0 && swingElapsed < this.swingDurationMs) {
+      isDynamicSwinging = true;
+      const p = swingElapsed / this.swingDurationMs;
+      if (this.swingComboStep === 3) {
+        // 3rd-hit Combo Finisher: 360° golden whirlwind spin!
+        activeSwingRot = dir * (-1.2 + p * Math.PI * 2.15);
+        activeSwingReach = Math.sin(p * Math.PI) * 8;
+      } else if (this.swingComboStep === 2) {
+        // 2nd-hit Combo: Upward reverse crescent slash!
+        if (p < 0.22) {
+          const w = p / 0.22;
+          activeSwingRot = dir * (1.25 * w);
+        } else if (p < 0.72) {
+          const s = (p - 0.22) / 0.5;
+          activeSwingRot = dir * (1.25 - s * 2.75);
+          activeSwingReach = Math.sin(s * Math.PI) * 6;
+        } else {
+          const r = (p - 0.72) / 0.28;
+          activeSwingRot = dir * (-1.5 * (1 - r));
+        }
+      } else {
+        // 1st-hit Combo: Classic downward overhead cleave!
+        if (p < 0.2) {
+          const w = p / 0.2;
+          activeSwingRot = dir * (-1.15 * w);
+        } else if (p < 0.7) {
+          const s = (p - 0.2) / 0.5;
+          activeSwingRot = dir * (-1.15 + s * 2.7);
+          activeSwingReach = Math.sin(s * Math.PI) * 6;
+        } else {
+          const r = (p - 0.7) / 0.3;
+          activeSwingRot = dir * (1.55 * (1 - r));
+        }
+      }
+    }
+
     if (this.aimAngle !== null) {
       const aimDir = Math.cos(this.aimAngle) < 0 ? -1 : 1;
-      const handX = Math.cos(this.aimAngle) * 14;
-      const handY = -14 + idleBob + Math.sin(this.aimAngle) * 11;
+      const reach = 14 + activeSwingReach;
+      const handX = Math.cos(this.aimAngle) * reach;
+      const handY = -14 + idleBob + Math.sin(this.aimAngle) * (11 + activeSwingReach * 0.6);
       this.weaponSprite.setPosition(handX, handY);
       this.weaponSprite.setFlipX(aimDir < 0);
       this.moveAbove(this.weaponSprite, this.bodySprite);
-      const swingOffset = pose === 'attack' ? aimDir * 0.95 : 0;
+      const swingOffset = isDynamicSwinging
+        ? activeSwingRot * (aimDir === dir ? 1 : -1)
+        : pose === 'attack'
+          ? aimDir * 0.95
+          : 0;
       this.weaponSprite.setRotation(this.aimAngle + Math.PI / 2 + swingOffset);
     } else {
       // Natural side-hand placement that NEVER blocks the character's chest or face!
-      const handX = facing === 'down' ? 13 : facing === 'up' ? -12 : dir * 13;
+      const handX = (facing === 'down' ? 13 : facing === 'up' ? -12 : dir * 13) + dir * activeSwingReach;
       const bookFloat = isBook ? Math.sin(time / 240) * 1.6 - 2 : 0;
-      const handY = (pose === 'attack' ? -15 : -11) + vertBob + bookFloat;
+      const handY = (pose === 'attack' || isDynamicSwinging ? -15 : -11) + vertBob + bookFloat;
 
       this.weaponSprite.setPosition(handX, handY);
       this.weaponSprite.setFlipX(dir < 0);
@@ -1437,7 +1496,9 @@ export class PaperDoll extends Phaser.GameObjects.Container {
         this.moveAbove(this.weaponSprite, this.bodySprite);
       }
 
-      if (pose === 'attack') {
+      if (isDynamicSwinging) {
+        this.weaponSprite.setRotation(activeSwingRot);
+      } else if (pose === 'attack') {
         this.weaponSprite.setRotation(dir * 1.12);
       } else if (pose === 'parry') {
         this.weaponSprite.setRotation(dir * -0.18);
@@ -1480,6 +1541,17 @@ export class PaperDoll extends Phaser.GameObjects.Container {
       else this.weaponSprite.clearTint();
       this.setAlpha(1);
     }
+  }
+
+  public triggerWeaponSwing(comboStep = 1, now = 0): void {
+    this.swingComboStep = ((Math.max(1, comboStep) - 1) % 3) + 1;
+    this.swingDurationMs = this.swingComboStep === 3 ? 280 : 220;
+    this.swingStartedAt = now || this.scene.time.now;
+  }
+
+  public triggerDoubleJumpSpin(dir = 1, now = 0): void {
+    this.doubleJumpSpinDir = dir < 0 ? -1 : 1;
+    this.doubleJumpSpinStartedAt = now || this.scene.time.now;
   }
 
   public flashWhite(durationMs = 110): void {

@@ -1302,38 +1302,25 @@ export class FarmScene extends Phaser.Scene {
       const owned = ownedStations.includes(st.id);
 
       const g = this.add.graphics();
+      const propKey =
+        st.id === 'kampong_pottery_stump'
+          ? 'map_prop_pottery_stump'
+          : st.id === 'khmer_weaving_loom'
+            ? 'map_prop_weaving_loom'
+            : 'map_prop_dairy_churn';
+      let stationImg: Phaser.GameObjects.Image | null = null;
       if (owned) {
-        // Rich wooden artisan station platform + distinctive heritage visual
-        g.fillStyle(0x451a03, 0.92);
-        g.fillRoundedRect(sx - 24, sy - 16, 48, 34, 6);
-        g.fillStyle(Number(st.primaryColor.replace('#', '0x')), 1);
-        g.lineStyle(2, Number(st.accentColor.replace('#', '0x')), 0.95);
-        g.fillRoundedRect(sx - 20, sy - 14, 40, 26, 5);
-        g.strokeRoundedRect(sx - 20, sy - 14, 40, 26, 5);
-        if (st.id === 'kampong_pottery_stump') {
-          // Andong Russei wooden pottery stump & hand-shaped terracotta vessel!
-          g.fillStyle(0x78350f, 1);
-          g.fillRect(sx - 7, sy - 4, 14, 12);
-          g.fillStyle(0xea580c, 1);
-          g.fillCircle(sx, sy - 6, 7);
-          g.fillStyle(0xfef08a, 0.85);
-          g.fillCircle(sx - 2, sy - 8, 2);
-        } else if (st.id === 'khmer_weaving_loom') {
-          // Wooden Khmer loom frame + checkered Krama warp threads!
-          g.fillStyle(0x78350f, 1);
-          g.fillRect(sx - 14, sy - 10, 4, 20);
-          g.fillRect(sx + 10, sy - 10, 4, 20);
-          g.fillStyle(0xfef2f2, 0.95);
-          g.fillRect(sx - 10, sy - 7, 20, 14);
-          g.fillStyle(0xdc2626, 0.95);
-          g.fillRect(sx - 10, sy - 3, 20, 4);
-          g.fillRect(sx - 2, sy - 7, 4, 14);
+        if (this.textures.exists(propKey)) {
+          g.fillStyle(0x0f172a, 0.28);
+          g.fillEllipse(sx, sy + 11, 44, 14);
+          stationImg = this.add.image(sx, sy - 4, propKey).setDisplaySize(54, 48);
         } else {
-          // Village Dairy & Dessert Churn copper kettle + golden custard glow!
-          g.fillStyle(0xe0f2fe, 0.95);
-          g.fillCircle(sx, sy - 2, 9);
-          g.fillStyle(0xfacc15, 0.95);
-          g.fillCircle(sx, sy - 3, 5);
+          g.fillStyle(0x451a03, 0.92);
+          g.fillRoundedRect(sx - 24, sy - 16, 48, 34, 6);
+          g.fillStyle(Number(st.primaryColor.replace('#', '0x')), 1);
+          g.lineStyle(2, Number(st.accentColor.replace('#', '0x')), 0.95);
+          g.fillRoundedRect(sx - 20, sy - 14, 40, 26, 5);
+          g.strokeRoundedRect(sx - 20, sy - 14, 40, 26, 5);
         }
       } else {
         // Dashed buyable Artisan Workshop pad
@@ -1344,10 +1331,10 @@ export class FarmScene extends Phaser.Scene {
       }
 
       const iconTxt = this.add
-        .text(sx, sy - (owned ? 22 : 6), st.icon, { fontSize: '14px' })
+        .text(sx, sy - (owned ? 26 : 6), st.icon, { fontSize: '14px' })
         .setOrigin(0.5)
         .setResolution(2)
-        .setScale(0.65);
+        .setScale(owned && stationImg ? 0.48 : 0.65);
 
       const lbl = this.add
         .text(
@@ -1368,12 +1355,12 @@ export class FarmScene extends Phaser.Scene {
         .setOrigin(0.5, 0);
 
       const hit = this.add
-        .rectangle(sx, sy, 52, 42, 0x000000, 0)
+        .rectangle(sx, sy, 56, 48, 0x000000, 0)
         .setInteractive({ useHandCursor: true });
       hit.on('pointerover', () => {
         this.hoveredTip = {
           x: sx,
-          y: sy - 24,
+          y: sy - 26,
           text: owned
             ? `${st.icon} ${st.name} · Tap to Craft!`
             : `${st.icon} ${st.name} (${st.costCoins} C) · Tap to Buy & Place!`,
@@ -1387,7 +1374,7 @@ export class FarmScene extends Phaser.Scene {
         EventBus.emit('ui:openModal', { modal: 'artisanWorkshop', artisanStationId: st.id });
       });
 
-      this.dynamicLayer.add([g, iconTxt, lbl, hit]);
+      this.dynamicLayer.add(stationImg ? [g, stationImg, iconTxt, lbl, hit] : [g, iconTxt, lbl, hit]);
     });
   }
 

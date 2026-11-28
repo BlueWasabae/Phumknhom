@@ -165,6 +165,176 @@ export class Player {
   }
 
   /**
+   * Plays a full multi-frame 16-bit kinetic sword/weapon swing arc + body lunge + slash smear VFX!
+   */
+  public playAttackSwing(
+    aimAngle: number | null = null,
+    comboStep = 1,
+    kind: 'melee' | 'ranged' | 'magic' = 'melee'
+  ): void {
+    const dir = aimAngle !== null ? (Math.cos(aimAngle) < 0 ? -1 : 1) : this.facing === 'left' ? -1 : 1;
+    const step = ((Math.max(1, comboStep) - 1) % 3) + 1;
+    this.paperDoll.triggerWeaponSwing(step, this.scene.time.now);
+    this.triggerSquash(step === 3 ? 1.24 : 1.15, step === 3 ? 0.84 : 0.9);
+
+    const depthBase = this.zone === 'overworld' ? this.sprite.y + 18 : 66;
+    const scaleBase = this.zone === 'overworld' ? 0.56 : 1.15;
+    const fxX = this.sprite.x + (aimAngle !== null ? Math.cos(aimAngle) * (this.zone === 'overworld' ? 14 : 28) : dir * (this.zone === 'overworld' ? 14 : 26));
+    const fxY = this.sprite.y + (this.zone === 'overworld' ? -4 : -8) + (aimAngle !== null ? Math.sin(aimAngle) * (this.zone === 'overworld' ? 10 : 22) : 0);
+
+    if (kind === 'magic' || kind === 'ranged') {
+      if (this.scene.textures.exists('player_fx_magic_cast') && this.scene.anims.exists('player_fx_magic_cast_anim')) {
+        const castSpr = this.scene.add
+          .sprite(fxX, fxY, 'player_fx_magic_cast', 0)
+          .setScale(scaleBase * 0.92)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(depthBase);
+        if (kind === 'ranged') castSpr.setTint(0x34d399);
+        castSpr.play('player_fx_magic_cast_anim');
+        castSpr.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => castSpr.destroy());
+      }
+      return;
+    }
+
+    const sheetKey =
+      step === 3
+        ? 'player_fx_sword_spin_3'
+        : step === 2
+          ? 'player_fx_sword_slash_2'
+          : 'player_fx_sword_slash_1';
+    const animKey = `${sheetKey}_anim`;
+    if (this.scene.textures.exists(sheetKey) && this.scene.anims.exists(animKey)) {
+      const slash = this.scene.add
+        .sprite(step === 3 ? this.sprite.x : fxX, step === 3 ? this.sprite.y - 6 : fxY, sheetKey, 0)
+        .setScale(scaleBase * (step === 3 ? 1.15 : 1.05))
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(depthBase);
+      if (step !== 3) {
+        if (aimAngle !== null) {
+          slash.setRotation(aimAngle);
+          slash.setFlipY(Math.cos(aimAngle) < 0);
+        } else {
+          slash.setFlipX(dir < 0);
+        }
+      }
+      slash.play(animKey);
+      slash.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => slash.destroy());
+    }
+  }
+
+  /**
+   * Plays animated takeoff dust ring OR blooming double-jump Khmer lotus burst + mid-air tuck spin!
+   */
+  public playJumpEffect(isDoubleJump = false): void {
+    this.triggerSquash(0.8, 1.24);
+    const footY = this.sprite.y + (this.zone === 'overworld' ? 8 : 20);
+    const depth = this.zone === 'overworld' ? this.sprite.y + 12 : 58;
+    const scale = this.zone === 'overworld' ? 0.52 : 1.05;
+
+    if (isDoubleJump) {
+      this.paperDoll.triggerDoubleJumpSpin(this.facing === 'left' ? -1 : 1, this.scene.time.now);
+      if (
+        this.scene.textures.exists('player_fx_double_jump_lotus') &&
+        this.scene.anims.exists('player_fx_double_jump_lotus_anim')
+      ) {
+        const lotus = this.scene.add
+          .sprite(this.sprite.x, footY, 'player_fx_double_jump_lotus', 0)
+          .setScale(scale * 1.15)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(depth);
+        lotus.play('player_fx_double_jump_lotus_anim');
+        lotus.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => lotus.destroy());
+      }
+    } else if (
+      this.scene.textures.exists('player_fx_jump_dust') &&
+      this.scene.anims.exists('player_fx_jump_dust_anim')
+    ) {
+      const dust = this.scene.add
+        .sprite(this.sprite.x, footY, 'player_fx_jump_dust', 0)
+        .setScale(scale)
+        .setDepth(depth);
+      dust.play('player_fx_jump_dust_anim');
+      dust.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => dust.destroy());
+    }
+  }
+
+  /**
+   * Plays wide landing dust puff ring + elastic ground impact squash.
+   */
+  public playLandEffect(): void {
+    this.triggerSquash(1.24, 0.78);
+    if (
+      this.scene.textures.exists('player_fx_jump_dust') &&
+      this.scene.anims.exists('player_fx_jump_dust_anim')
+    ) {
+      const dust = this.scene.add
+        .sprite(this.sprite.x, this.sprite.y + 20, 'player_fx_jump_dust', 0)
+        .setScale(1.22, 0.92)
+        .setAlpha(0.88)
+        .setDepth(56);
+      dust.play('player_fx_jump_dust_anim');
+      dust.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => dust.destroy());
+    }
+  }
+
+  /**
+   * Plays horizontal speed-line wind burst + 3 fading afterimage trails on Dash!
+   */
+  public playDashEffect(dir: number): void {
+    this.triggerSquash(1.26, 0.82);
+    if (
+      this.scene.textures.exists('player_fx_dash_burst') &&
+      this.scene.anims.exists('player_fx_dash_burst_anim')
+    ) {
+      const burst = this.scene.add
+        .sprite(this.sprite.x - dir * 18, this.sprite.y + 2, 'player_fx_dash_burst', 0)
+        .setScale(1.15)
+        .setFlipX(dir < 0)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(58);
+      burst.play('player_fx_dash_burst_anim');
+      burst.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => burst.destroy());
+    }
+    // 3 quick fading cyan-gold silhouette ghosts behind the dashing hero
+    for (let i = 0; i < 3; i++) {
+      this.scene.time.delayedCall(i * 42, () => {
+        if (!this.sprite?.active) return;
+        const ring = this.scene.add
+          .ellipse(this.sprite.x, this.sprite.y + 2, 22, 34, i % 2 === 0 ? 0xfacc15 : 0x38bdf8, 0.34)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setDepth(49);
+        this.scene.tweens.add({
+          targets: ring,
+          alpha: 0,
+          scaleX: 0.45,
+          duration: 180,
+          onComplete: () => ring.destroy(),
+        });
+      });
+    }
+  }
+
+  /**
+   * Plays crisp 6-frame directional star-burst impact spark when an attack hits a target!
+   */
+  public playHitImpact(x: number, y: number, isCrit = false): void {
+    if (
+      this.scene.textures.exists('player_fx_hit_impact') &&
+      this.scene.anims.exists('player_fx_hit_impact_anim')
+    ) {
+      const spark = this.scene.add
+        .sprite(x, y, 'player_fx_hit_impact', 0)
+        .setScale(isCrit ? 1.35 : 0.95)
+        .setRotation(Math.random() * Math.PI)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setDepth(74);
+      if (isCrit) spark.setTint(0xfde047);
+      spark.play('player_fx_hit_impact_anim');
+      spark.once(Phaser.Animations.Events.ANIMATION_COMPLETE, () => spark.destroy());
+    }
+  }
+
+  /**
    * Sets live 360° cursor-following weapon aim angle (radians) in combat/cavern scenes.
    */
   public setAimAngle(angle: number | null): void {
@@ -317,10 +487,10 @@ export class Player {
   }
 
   public syncVisuals(time: number, onGround = true): void {
-    // Automatic squash-and-stretch on landing in side-scrolling Dungeon & Cavern arenas!
-    if (this.zone === 'dungeon' || this.zone === 'cavern') {
+    // Automatic squash-and-stretch + landing dust ring in side-scrolling Dungeon & Cavern arenas!
+    if (this.zone === 'dungeon' || this.zone === 'cavern' || this.zone === 'world_boss' || this.zone === 'tower') {
       if (!this.wasOnGround && onGround) {
-        this.triggerSquash(1.22, 0.8);
+        this.playLandEffect();
       } else if (this.wasOnGround && !onGround && this.body.velocity.y < -80) {
         this.triggerSquash(0.84, 1.2);
       }

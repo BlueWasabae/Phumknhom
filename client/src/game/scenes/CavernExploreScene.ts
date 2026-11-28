@@ -1055,11 +1055,13 @@ export class CavernExploreScene extends Phaser.Scene {
     if (onGround) {
       this.jumpsUsed = 1;
       this.player.body.setVelocityY(-515 * jumpMult);
+      this.player.playJumpEffect(false);
       soundManager.playSfx('swing');
     } else if (this.jumpsUsed < 2) {
       if (bridge.hasDoubleJump) {
         this.jumpsUsed = 2;
         this.player.body.setVelocityY(-490 * jumpMult);
+        this.player.playJumpEffect(true);
         soundManager.playSfx('magic');
         this.spawnLotusPetalBurst(this.player.x, this.player.y + 14);
         this.spawnFloatingText(this.player.x, this.player.y - 28, '🌸 Lotus Double-Jump!', '#f472b6', '13px');
@@ -1139,6 +1141,7 @@ export class CavernExploreScene extends Phaser.Scene {
     this.player.facing = aim.dir > 0 ? 'right' : 'left';
     this.player.setAimAngle(ang);
     this.player.playStateAnimation('attack');
+    this.player.playAttackSwing(ang, (Math.floor(now / 280) % 3) + 1, 'melee');
     soundManager.playSfx('swing');
 
     const hitX = this.player.x + Math.cos(ang) * 44;

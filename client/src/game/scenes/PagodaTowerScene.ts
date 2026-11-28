@@ -597,6 +597,7 @@ export class PagodaTowerScene extends Phaser.Scene {
     this.player.facing = dir < 0 ? 'left' : 'right';
     this.player.setAimAngle(ang);
     this.player.playStateAnimation('attack');
+    this.player.playAttackSwing(ang, (Math.floor(now / 260) % 3) + 1, 'melee');
     soundManager.playSfx('swing');
 
     const bridge = computeVillageToDungeonBridge(this.player.state);

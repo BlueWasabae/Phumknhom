@@ -11,8 +11,9 @@ interface NativeDialogProps {
 }
 
 /**
- * Reusable warm-wood Phum Khnhom village modal backed by native <dialog>.
- * Uses showModal() + closedby="any" + pointerdown/pointerup bounding-box fallback.
+ * Royal Angkor Obsidian & Gilded Brass modal backed by native <dialog>.
+ * Features crisp dark gilded header bar, clean stone-ivory content interior,
+ * and closedby="any" + pointerdown/pointerup outside-click handling.
  */
 export const NativeDialog: React.FC<NativeDialogProps> = ({
   open,
@@ -94,26 +95,39 @@ export const NativeDialog: React.FC<NativeDialogProps> = ({
         paddingRight: 'env(safe-area-inset-right, 0px)',
       }}
     >
-      <div className={`${maxWidthClass} max-h-[90dvh] phum-panel rounded-2xl overflow-hidden flex flex-col`}>
-        <div className="px-4 py-3 phum-wood flex items-center justify-between gap-2 shrink-0">
+      <div
+        className={`${maxWidthClass} max-h-[90dvh] rounded-2xl overflow-hidden flex flex-col border border-amber-400/50 bg-[#fbf8f1] shadow-[0_24px_64px_rgba(2,6,23,0.72),0_0_0_1px_rgba(15,23,42,0.7)]`}
+      >
+        {/* Gilded Khmer Filigree Accent Strip */}
+        <div className="h-1 w-full bg-gradient-to-r from-amber-600 via-yellow-300 to-amber-600 shrink-0" />
+
+        {/* Sleek Obsidian-Gold Header */}
+        <div className="px-4 py-3 phum-wood flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
-            <h2 id={titleId} className="font-display font-bold text-base text-amber-100 truncate">
+            <h2
+              id={titleId}
+              className="font-display font-bold text-base tracking-tight text-amber-200 truncate flex items-center gap-2"
+            >
               {title}
             </h2>
-            {subtitle && <p className="text-[11px] text-amber-200/85 truncate">{subtitle}</p>}
+            {subtitle && (
+              <p className="text-[11px] text-slate-300/90 truncate mt-0.5">{subtitle}</p>
+            )}
           </div>
           <form method="dialog">
             <button
               type="submit"
               aria-label="Close dialog"
-              className="p-1.5 rounded-lg bg-amber-950/60 hover:bg-red-700 text-amber-100 transition shrink-0"
+              className="w-8 h-8 rounded-xl bg-slate-800/90 hover:bg-rose-600 border border-slate-600/70 hover:border-rose-400 text-slate-200 hover:text-white flex items-center justify-center transition cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </form>
         </div>
+
+        {/* Clean Stone-Ivory Reading Interior */}
         <div
-          className="p-3 sm:p-4 overflow-y-auto overscroll-contain flex-1 min-h-0"
+          className="p-3.5 sm:p-4 overflow-y-auto overscroll-contain flex-1 min-h-0 text-slate-900"
           style={{
             paddingBottom: 'max(1rem, env(safe-area-inset-bottom, 1rem))',
           }}

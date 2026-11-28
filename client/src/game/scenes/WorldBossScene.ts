@@ -623,6 +623,15 @@ export class WorldBossScene extends Phaser.Scene {
     this.player.setAimAngle(aimAngle);
     this.player.triggerSquash(1.12, 0.92);
     this.player.playStateAnimation('attack');
+    this.player.playAttackSwing(
+      aimAngle,
+      (this.lbokatorCombo % 3) + 1,
+      this.player.state.activeClass === 'archer'
+        ? 'ranged'
+        : this.player.state.activeClass === 'mystic'
+          ? 'magic'
+          : 'melee'
+    );
 
     const awakened = getAwakenedWeaponById(this.player.state.weapon.id);
     const cls = this.player.state.activeClass;
